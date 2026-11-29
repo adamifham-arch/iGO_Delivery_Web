@@ -54,3 +54,10 @@
 .accounting-workspace .accounting-account-row .accounting-account{margin:0}
 .accounting-workspace .accounting-hide{font-size:12px;min-width:48px;white-space:nowrap}
 @media(max-width:600px){.accounting-workspace .accounting-account-row .accounting-account{display:grid;gap:3px;font-size:12px}.accounting-workspace .accounting-hide{padding:6px 8px}.accounting-workspace .accounting-visibility{padding:8px}}
+
+.accounting-workspace .finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.accounting-workspace button.finance-metric{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:7px;min-width:0;width:100%;text-align:left;border:1px solid #dce3df;padding:13px;background:var(--card-bg,#fff);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.accounting-workspace button.finance-metric strong{font-size:clamp(15px,3.8vw,22px);line-height:1.25;overflow-wrap:anywhere}
+.accounting-workspace button.finance-metric small{font-size:11px;color:inherit;font-weight:600}
+.accounting-workspace button.finance-metric:focus-visible{outline:2px solid #a2860c;outline-offset:2px}
+.app[data-theme="night"] .accounting-workspace button.finance-metric{background:#172438;border-color:#475569}

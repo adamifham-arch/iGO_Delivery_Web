@@ -642,6 +642,7 @@ export default function App() {
     };
   });
   const browserNavigationIndexRef = useRef(0);
+  const browserHistoryAvailableRef = useRef(true);
   const page = navigation.page;
   const [notificationScrollRequest, setNotificationScrollRequest] = useState(null);
   const [workspace, setWorkspace] = useState(() => readSavedIgoNavigation()?.workspace || 'Partner');
@@ -650,6 +651,21 @@ export default function App() {
   useEffect(() => {
     workspaceRef.current = workspace;
   }, [workspace]);
+  // Finance shortcuts are full page destinations, not in-page scroll links.
+  // Reset after the destination has rendered, including on mobile WebViews.
+  useEffect(() => {
+    if (workspace !== 'Finance' || notificationScrollRequest?.targetId) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+      const main = document.querySelector('.app > .main');
+      if (main) main.scrollTop = 0;
+      const content = document.querySelector('.app > .main > .content');
+      if (content) content.scrollTop = 0;
+      document.getElementById('workspace-page-heading')?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [page, workspace]);
   useEffect(() => {
     if (!notificationScrollRequest?.targetId) return undefined;
     let attempts = 0;
@@ -882,7 +898,8 @@ export default function App() {
         ...(savedRoute?.authMode ? { authMode: savedRoute.authMode } : { authMode }),
       };
       browserNavigationIndexRef.current = route.index;
-      window.history.pushState({ igoNavigation: route }, '', window.location.href);
+      try { window.history.pushState({ igoNavigation: route }, '', window.location.href); }
+      catch { browserHistoryAvailableRef.current = false; }
       saveIgoNavigation(route);
     }
 
@@ -1347,7 +1364,8 @@ export default function App() {
         workspace: workspaceName,
         authMode,
       };
-      window.history.replaceState({ igoNavigation: route }, '', window.location.href);
+      try { window.history.replaceState({ igoNavigation: route }, '', window.location.href); }
+      catch { browserHistoryAvailableRef.current = false; }
       saveIgoNavigation(route);
       workspaceRef.current = workspaceName;
     };
@@ -1827,7 +1845,9 @@ export default function App() {
       authMode,
       ...route,
     };
-    window.history.pushState({ igoNavigation: nextRoute }, '', window.location.href);
+    // A restricted browser history API must never prevent the React page change.
+    try { window.history.pushState({ igoNavigation: nextRoute }, '', window.location.href); }
+    catch { browserHistoryAvailableRef.current = false; }
     saveIgoNavigation(nextRoute);
   }
 
@@ -1839,8 +1859,11 @@ export default function App() {
 
   function setPage(nextPage) {
     if (navigation.page === nextPage) return;
+    setShowMobileNav(false);
+    setNotice('');
     pushInternalRoute({
       page: nextPage,
+      workspace: workspaceRef.current || workspace,
       pageDepth: navigation.history.length + 1,
     });
     setNavigation((current) => ({
@@ -1855,7 +1878,7 @@ export default function App() {
   function goBack() {
     const previous = navigation.history[navigation.history.length - 1];
     if (!previous) return;
-    if (window.history.state?.igoNavigation) {
+    if (browserHistoryAvailableRef.current && window.history.state?.igoNavigation) {
       window.history.back();
       return;
     }
@@ -3077,7 +3100,7 @@ export default function App() {
               ? 'DRIVER WORKSPACE'
               : 'PARTNER WORKSPACE'}
           </div>
-          <h1>{page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
+          <h1 id="workspace-page-heading" tabIndex={-1}>{page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
           <p className="subtitle">
             {workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
               ? 'Admin workspace.'
@@ -3140,7 +3163,7 @@ export default function App() {
             )}
 
           {workspace === 'Finance' && financeAllowed && (
-            <SectionErrorBoundary>
+            <SectionErrorBoundary key={'finance-'+page}>
               {page === 'Financial Overview' && (databaseProfile?.role === 'admin'
                 ? <FinanceOverview key="overview" isSuperadmin={isSuperadmin} onNavigate={setPage}/>
                 : <section className="accounting-workspace"><h2>Finance tasks</h2><p>Review and submit requests according to your assigned role. Company-wide accounting is restricted to authorised finance approvers.</p><button type="button" onClick={()=>setPage('Payment Approvals')}>Open payment requests</button>{hasAccountingAccess&&<button type="button" onClick={()=>setPage('Ledger Accounts')}>Open ledger accounts</button>}</section>)}

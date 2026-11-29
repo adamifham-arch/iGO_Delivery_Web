@@ -18,7 +18,7 @@ function deliveryFee(pricing, area, size) {
 }
 const pricingKey = p => JSON.stringify([p?.pricingMode, Number(p?.agreedDeliveryFee || 0), configuredSizes(p).map(size => [size, Number(p.packageSizeRates[size])]), Boolean(p?.codEnabled)]);
 const emptyMessages = [{ role: 'assistant', content: 'Hello! I’m the iGO AI assistant. Ask me about our delivery services, or sign in to get help with your workspace.' }];
-const blank = { customer: '', phone: '', area: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', item: '', notes: '', packageSize: '', codAmount: '' };
+const blank = { customer: '', phone: '', area: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', item: '', notes: '', packageSize: '', codAmount: '', trackingReference: '' };
 
 function currentWorkspace() {
   try {
@@ -240,7 +240,7 @@ export default function IgoAssistant() {
       if (fee == null) throw new Error('Package ' + (index + 1) + ': ' + (partnerPricing.pricingMode === 'package_size' ? 'choose a configured package size.' : 'delivery rate is unavailable.'));
       if (p.codAmount && (!partnerPricing.codEnabled || !validCod(p.codAmount))) throw new Error('Package ' + (index + 1) + ': enter a valid COD amount.');
       return {
-        customer: p.customer.trim(), phone,
+        customer: p.customer.trim(), phone, trackingReference: p.trackingReference.trim(),
         area: p.area,
         address: p.area === 'Boat' ? p.boatName.trim() : p.address.trim(),
         boatName: p.area === 'Boat' ? p.boatName.trim() : '',
@@ -270,7 +270,7 @@ export default function IgoAssistant() {
       }
       const saved = await createPackages(entries, partnerId);
       setPendingPackages([]);
-      setLastCreated(saved.map(p => p.displayId || p.id));
+      setLastCreated(saved.map(p => (p.displayId || p.id) + (p.trackingReference ? ' · Partner ref: ' + p.trackingReference : '')));
       setMessages(current => [...current, { role: 'assistant', content: saved.length + ' package(s) registered successfully. You can find them in your Partner Packages tab.' }]);
       window.dispatchEvent(new CustomEvent('igo-assistant-packages-created', { detail: { count: saved.length } }));
     } catch (e) {
@@ -323,6 +323,7 @@ export default function IgoAssistant() {
                         <label>Nearby landmark<input value={p.landmark} onChange={e => editPackage(index, 'landmark', e.target.value)} /></label>
                       </>
                     )}
+                    <label>Partner tracking reference<input value={p.trackingReference} onChange={e => editPackage(index, 'trackingReference', e.target.value)} placeholder="Auto-generated if configured" maxLength={250} /></label>
                     <label>Package description<input value={p.item} onChange={e => editPackage(index, 'item', e.target.value)} /></label>
                     <label>Instructions<input value={p.notes} onChange={e => editPackage(index, 'notes', e.target.value)} /></label>
                     {partnerPricing?.pricingMode === 'package_size' && (

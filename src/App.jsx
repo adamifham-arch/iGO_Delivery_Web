@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
+import HistoricalInvoiceForm from './HistoricalInvoiceForm';
 import './PartnerPackageDetails.css';
 import { buildFinancialWorkbookModel, downloadFinancialReportWorkbook, summarizeFinancialPeriod } from './financialReportXlsx';
 import PartnerInvoiceLedger from './PartnerInvoiceLedger';
@@ -8541,6 +8542,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           canManageDueDates={isSuperadmin}
           onDueDateChanged={() => refreshDatabaseFinance(true)}
         />
+        {workspace === 'Admin' && isSuperadmin && liveMode && <HistoricalInvoiceForm onSaved={() => refreshDatabaseFinance(true)} />}
         {workspace === 'Admin' && (
           <section id="invoice-extra-charges" style={{ ...panel, marginTop: 14 }}>
             <h3>Add extra invoice charge</h3>

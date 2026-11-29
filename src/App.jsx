@@ -1343,6 +1343,7 @@ export default function App() {
     if (databaseProfile?.role === 'admin' && next === 'Partner') {
       try {
         const partnerId = await getCurrentPartnerIdOptional();
+        setPartnerDeliveryPricing({ pricingMode: 'route', agreedDeliveryFee: null, packageSizeRates: {}, codEnabled: false });
         setWorkspace('Partner');
         setNavigation({ page: 'Overview', history: [] });
         persistWorkspaceRoute('Partner', 'Overview');
@@ -1355,6 +1356,7 @@ export default function App() {
           const { data: partner, error } = await supabase.from('partners').select('id,name,contact_name,phone,email,approval_status').eq('id', partnerId).single();
           if (error) throw error;
           setLinkedPartnerProfile(partner);
+          setPartnerDeliveryPricing(await loadPartnerDeliveryPricing(partnerId));
           setPackages(await loadPackages({ partnerId }));
           applyDatabaseFinanceSnapshot(await loadFinanceRecords({ workspace: 'Partner', partnerId }));
         }
@@ -1570,6 +1572,14 @@ export default function App() {
       refreshing = true;
       try {
         const partnerId = workspace === 'Partner' && ['admin', 'partner'].includes(databaseProfile?.role) ? await getCurrentPartnerIdOptional() : undefined;
+        if (workspace === 'Partner') {
+          try {
+            const pricing = await loadPartnerDeliveryPricing(partnerId);
+            if (active) setPartnerDeliveryPricing(pricing);
+          } catch {
+            if (active) setPartnerDeliveryPricing(current => ({ ...current, codEnabled: false }));
+          }
+        }
         const driverId = databaseProfile?.role === 'admin' && workspace === 'Driver' ? await getCurrentDriverId() : null;
         const rows = databaseProfile?.role === 'admin' && workspace === 'Partner' && !partnerId ? [] : await loadPackages({ partnerId: partnerId || undefined, driverId: driverId || undefined });
         if (active) setPackages(rows);
@@ -2561,10 +2571,8 @@ export default function App() {
     0
   );
 
-  // COD is a per-partner permission, but historical COD transactions remain visible
-  // after the permission is disabled so existing settlements can still be reviewed.
-  const partnerHasCodAccess = Boolean(partnerDeliveryPricing.codEnabled)
-    || packages.some((p) => p.codAmount != null && Number(p.codAmount) > 0);
+  // Only the current partner's explicit COD permission enables COD UI.
+  const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
   const hasFinanceAccess = ['department_requester', 'finance_approver', 'payment_officer', 'operations_manager'].some((role) => staffRoles.has(role));
@@ -3277,7 +3285,7 @@ export default function App() {
                   View packages
                 </button>
               </div>
-              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} />
+              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} />
             </>
           )}
 
@@ -3787,7 +3795,7 @@ export default function App() {
                 </select>
                 <span aria-live="polite">{filtered.length} package(s)</span>
               </div>
-              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} />
+              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} />
             </>
           )}
 
@@ -3928,9 +3936,9 @@ export default function App() {
               <div className="simple-list">
                 <h2>Invoices and payments</h2>
                 <p>{databaseProfile ? 'Official invoices and payment status from your account.' : 'Official records appear after database setup.'}</p>
-                <SectionErrorBoundary><FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} mode="invoices" /></SectionErrorBoundary>
+                <SectionErrorBoundary><FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} mode="invoices" showCod={workspace !== 'Partner' || partnerHasCodAccess} /></SectionErrorBoundary>
               </div>
-              {databaseProfile && ['Admin','Partner'].includes(workspace) && <CodSettlementManagement workspace={workspace} />}
+              {databaseProfile && (workspace === 'Admin' || (workspace === 'Partner' && partnerHasCodAccess)) && <CodSettlementManagement workspace={workspace} />}
             </>
           )}
 
@@ -5123,7 +5131,7 @@ function Stat({
     <div className="stat-card">{content}</div>
   );
 }
-function PartnerPackageDetails({ packages }) {
+function PartnerPackageDetails({ packages, showCod = false }) {
   if (!packages.length) return <p className="empty">No packages found.</p>;
   return (
     <div className="ops-queue partner-package-list" aria-label="Partner packages, newest first">
@@ -5156,7 +5164,7 @@ function PartnerPackageDetails({ packages }) {
               {p.item && <div className="partner-package-wide"><dt>Package description</dt><dd>{p.item}</dd></div>}
               {p.landmark && <div className="partner-package-wide"><dt>Landmark</dt><dd>{p.landmark}</dd></div>}
               {p.notes && <div className="partner-package-wide"><dt>Delivery instructions</dt><dd>{p.notes}</dd></div>}
-              {p.codAmount != null && <div className="partner-package-wide"><dt>Cash on delivery</dt><dd>MVR {Number(p.codAmount).toFixed(2)} · {p.codCollectedAt ? 'Cash collected' : 'Awaiting collection'}</dd></div>}
+              {showCod && Number(p.codAmount) > 0 && <div className="partner-package-wide"><dt>Cash on delivery</dt><dd>MVR {Number(p.codAmount).toFixed(2)} · {p.codCollectedAt ? 'Cash collected' : 'Awaiting collection'}</dd></div>}
               {p.pickedUpAt && <div><dt>Picked up</dt><dd>{formatPackageAddedAt(p.pickedUpAt)}</dd></div>}
               {p.deliveredAt && <div><dt>Delivered</dt><dd>{formatPackageAddedAt(p.deliveredAt)}</dd></div>}
               {p.failureReason && <div className="partner-package-wide"><dt>Failed delivery reason</dt><dd>{p.failureReason}</dd></div>}
@@ -5169,8 +5177,8 @@ function PartnerPackageDetails({ packages }) {
   );
 }
 
-function PackageTable({ packages, partnerView = false }) {
-  if (partnerView) return <PartnerPackageDetails packages={packages} />;
+function PackageTable({ packages, partnerView = false, showCod = !partnerView }) {
+  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} />;
   return (
     <div className="table-wrap">
       <table className="package-desktop-table">
@@ -6940,7 +6948,7 @@ function ManualNotificationsManagement() {
   );
 }
 
-function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false }) {
+function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin' }) {
   const financeTabs = workspace === 'Admin'
     ? ['Invoices', 'Expenses', 'Day-end', 'Settings']
     : ['Invoices', 'Expenses', 'Reports', 'Settings'];
@@ -7754,6 +7762,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           accountNumber={billing.transferAccountNumber || ''}
           workspace="Partner"
           liveMode={liveMode}
+          showCod={showCod}
         />
         <section id="partner-invoice-payment-options" style={panel}>
           <h3>Invoices</h3>

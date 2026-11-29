@@ -76,7 +76,7 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
               {(single.lines || []).map((l, k) => (
                 <tr key={l.id || l.packageId || k}>
                   <td>
-                    <strong>{l.kind === 'charge' ? 'Additional service charge' : 'Delivery service'}</strong>
+                    <strong>{single.historical ? 'Historical invoice item' : l.kind === 'charge' ? 'Additional service charge' : 'Delivery service'}</strong>
                     <small>{[l.packageId, l.customer, l.area, l.description].filter(Boolean).join(' · ')}</small>
                   </td>
                   <td>1 {l.kind === 'charge' ? 'job' : 'pkg'}</td>
@@ -123,7 +123,7 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
               <h3>{i.id} · {balanceStatus(i)} · Due {dateLabel(i.dueDate)}</h3>
               <table><thead><tr><th>PACKAGE / CHARGE</th><th>RECIPIENT</th><th>DETAILS</th><th className="igo-numeric">MVR</th></tr></thead>
                 <tbody>{(i.lines || []).map((l, k) => <tr key={l.id || l.packageId || k}>
-                  <td>{l.kind === 'charge' ? 'Extra charge' : (l.packageId || 'Delivery')}</td><td>{l.customer || '—'}</td><td>{l.description || l.area || '—'}</td><td className="igo-numeric">{money(l.amount).replace('MVR ', '')}</td>
+                  <td>{i.historical ? 'Invoice item' : l.kind === 'charge' ? 'Extra charge' : (l.packageId || 'Delivery')}</td><td>{l.customer || '—'}</td><td>{l.description || l.area || '—'}</td><td className="igo-numeric">{money(l.amount).replace('MVR ', '')}</td>
                 </tr>)}
                 {!i.lines?.length && <tr><td colSpan="4">No line details recorded.</td></tr>}
                 </tbody>
@@ -137,8 +137,9 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
               {payments.filter(p => p.status === 'confirmed').map(p => (
                 <tr key={p.id}><td>{dateLabel(paymentDate(p))}</td><td>{p.reference || 'Bank transfer'}</td><td className="igo-numeric">{money(p.verifiedAmount || p.amount).replace('MVR ', '')}</td></tr>
               ))}
+              {invoices.filter(i=>i.historicalPaidAmount>0).map(i=><tr key={'historical-'+i.id}><td>—</td><td>Confirmed historical settlement · {i.id}</td><td className="igo-numeric">{money(i.historicalPaidAmount).replace('MVR ', '')}</td></tr>)}
               {codForPrint.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>{showCod ? 'Approved COD offset' : 'Approved adjustment'} · {a.settlementId.slice(0,8)}</td><td className="igo-numeric">{money(a.amount).replace('MVR ', '')}</td></tr>)}
-              {!payments.some(p => p.status === 'confirmed') && !codForPrint.length && <tr><td colSpan="3">{showCod ? 'No confirmed payments or COD offsets recorded.' : 'No confirmed payments or adjustments recorded.'}</td></tr>}
+              {!payments.some(p => p.status === 'confirmed') && !codForPrint.length && !invoices.some(i=>i.historicalPaidAmount>0) && <tr><td colSpan="3">{showCod ? 'No confirmed payments or COD offsets recorded.' : 'No confirmed payments or adjustments recorded.'}</td></tr>}
             </tbody>
           </table>
         </>
@@ -203,16 +204,17 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
           <span>Confirmed paid <strong>{money(invoice.paidAmount)}</strong></span>
           <span>Due date <strong>{dateLabel(invoice.dueDate)}</strong></span>
         </div>
-        <h4>Deliveries and extra charges</h4>
+        <h4>{invoice.historical ? 'Historical invoice items' : 'Deliveries and extra charges'}</h4>
         <div className="igo-ledger-scroll"><table><thead><tr><th>Delivery</th><th>Recipient</th><th>Destination / details</th><th>Fee</th></tr></thead>
-          <tbody>{(invoice.lines || []).map((line, k) => <tr key={line.id || line.packageId || k}><td>{line.kind === 'charge' ? 'Extra charge' : (line.packageId || '—')}</td><td>{line.customer || '—'}</td><td>{line.description || line.area || '—'}</td><td>{money(line.amount)}</td></tr>)}
+          <tbody>{(invoice.lines || []).map((line, k) => <tr key={line.id || line.packageId || k}><td>{invoice.historical ? 'Invoice item' : line.kind === 'charge' ? 'Extra charge' : (line.packageId || '—')}</td><td>{line.customer || '—'}</td><td>{line.description || line.area || '—'}</td><td>{money(line.amount)}</td></tr>)}
           {!invoice.lines?.length && <tr><td colSpan="4">No item details recorded.</td></tr>}</tbody>
         </table></div>
         <h4>{showCod ? 'Confirmed payments and COD offsets' : 'Confirmed payments and adjustments'}</h4>
         <div className="igo-ledger-scroll"><table><thead><tr><th>Date</th><th>Reference</th><th>Allocated amount</th></tr></thead><tbody>
           {associated.map(p => <tr key={p.id}><td>{dateLabel(paymentDate(p))}</td><td>{p.reference || 'Bank transfer'}</td><td>{amountApplied(p, invoice) == null ? 'Allocation not listed' : money(amountApplied(p, invoice))}</td></tr>)}
+          {invoice.historicalPaidAmount>0&&<tr><td>—</td><td>Confirmed historical settlement{isAdmin&&invoice.historicalPaymentNote?' · '+invoice.historicalPaymentNote:''}</td><td>{money(invoice.historicalPaidAmount)}</td></tr>}
           {codForInvoice.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>{showCod ? 'Approved COD offset' : 'Approved adjustment'} · {a.settlementId.slice(0,8)}</td><td>{money(a.amount)}</td></tr>)}
-          {!associated.length && !codForInvoice.length && <tr><td colSpan="3">{showCod ? 'No confirmed payment or COD offset linked to this invoice.' : 'No confirmed payment or adjustment linked to this invoice.'}</td></tr>}
+          {!associated.length && !codForInvoice.length && !invoice.historicalPaidAmount && <tr><td colSpan="3">{showCod ? 'No confirmed payment or COD offset linked to this invoice.' : 'No confirmed payment or adjustment linked to this invoice.'}</td></tr>}
         </tbody></table></div>
         {isAdmin && canManageDueDates && liveMode && <div className="igo-ledger-due-edit">
           <label>Payment due date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>

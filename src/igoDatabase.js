@@ -281,6 +281,9 @@ export async function loadFinanceRecords({ workspace = 'Admin', partnerId } = {}
       amount: Number(row.subtotal || 0),
       paidAmount: Number(row.paid_amount || 0),
       status: row.status,
+      historical: Boolean(row.historical_imported_at),
+      historicalPaidAmount: Number(row.historical_paid_amount || 0),
+      historicalPaymentNote: row.historical_payment_note || '',
       lines: [
         ...(row.invoice_items || []).map((line) => ({
           id: line.id,

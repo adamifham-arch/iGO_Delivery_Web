@@ -45,3 +45,12 @@
  .accounting-workspace .accounting-account span:last-child{white-space:normal}
  .accounting-workspace .accounting-form{padding:8px}
 }
+
+.accounting-workspace .accounting-visibility{display:grid;gap:5px;padding:10px 12px;border:1px solid #dce3df;border-radius:8px}
+.accounting-workspace .accounting-visibility label{display:flex;align-items:center;gap:8px;font-weight:600}
+.accounting-workspace .accounting-visibility input[type=checkbox]{width:auto;flex:none;accent-color:#c69b00}
+.accounting-workspace .accounting-visibility p{font-size:12px;line-height:1.5;margin:0}
+.accounting-workspace .accounting-account-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-bottom:6px;align-items:stretch}
+.accounting-workspace .accounting-account-row .accounting-account{margin:0}
+.accounting-workspace .accounting-hide{font-size:12px;min-width:48px;white-space:nowrap}
+@media(max-width:600px){.accounting-workspace .accounting-account-row .accounting-account{display:grid;gap:3px;font-size:12px}.accounting-workspace .accounting-hide{padding:6px 8px}.accounting-workspace .accounting-visibility{padding:8px}}

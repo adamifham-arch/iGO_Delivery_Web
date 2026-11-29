@@ -2534,7 +2534,7 @@ export default function App() {
   const filtered = newestPackages.filter((p) => {
     const partnerKey = String(p.partnerId || p.partnerName || p.partner || 'Unknown partner');
     const driverName = p.driver || '';
-    const searchable = `${p.id} ${p.customer} ${p.phone} ${p.area} ${p.address} ${p.status} ${p.partnerName || p.partner || ''} ${driverName}`;
+    const searchable = `${p.id} ${p.trackingReference || ''} ${p.customer} ${p.phone} ${p.area} ${p.address} ${p.status} ${p.partnerName || p.partner || ''} ${driverName}`;
     return (
       (statusFilter === 'All' ||
         (statusFilter === 'Active'
@@ -3276,7 +3276,7 @@ export default function App() {
                   View packages
                 </button>
               </div>
-              <PackageTable packages={newestPackages.slice(0, 5)} />
+              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} />
             </>
           )}
 
@@ -3720,7 +3720,7 @@ export default function App() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search ID, customer, phone, partner or area..."
+                  placeholder="Search ID, reference, customer, phone or area..."
                 />
                 <button
                   className="primary-btn"
@@ -3786,7 +3786,7 @@ export default function App() {
                 </select>
                 <span aria-live="polite">{filtered.length} package(s)</span>
               </div>
-              <PackageTable packages={filtered} />
+              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} />
             </>
           )}
 
@@ -5122,7 +5122,64 @@ function Stat({
     <div className="stat-card">{content}</div>
   );
 }
-function PackageTable({ packages }) {
+function PartnerPackageDetails({ packages }) {
+  if (!packages.length) return <p className="empty">No packages found.</p>;
+  return (
+    <div className="ops-queue" aria-label="Partner packages, newest first">
+      {packages.map(p => (
+        <details className="ops-package" key={p.dbId || p.id}>
+          <summary>
+            <div>
+              <strong>{p.id}</strong>
+              {p.trackingReference && <span>Partner ref · {p.trackingReference}</span>}
+              <span>{p.customer || 'Customer not recorded'}</span>
+              <span className="ops-package-registered">Registered · {formatPackageAddedAt(p.createdAt || p.created_at)}</span>
+            </div>
+            <div className="ops-destination">
+              <strong>{p.area}</strong>
+              <span>{p.area === 'Boat' ? p.boatName || p.address || 'Boat name not recorded' : p.address || 'Address not recorded'}</span>
+            </div>
+            <div>
+              <span className={'status status-' + statusClass(p.status)}>{p.status}</span>
+              <span>Delivery fee · MVR {p.fee}</span>
+            </div>
+            <span className="ops-manage">View details <span aria-hidden="true">⌄</span></span>
+          </summary>
+          <div className="ops-package-body">
+            <dl className="ops-delivery-details" style={{ marginBottom: 0 }}>
+              <div><dt>iGO tracking number</dt><dd>{p.id}</dd></div>
+              <div><dt>Partner tracking reference</dt><dd>{p.trackingReference || 'Not recorded'}</dd></div>
+              <div><dt>Customer name</dt><dd>{p.customer || 'Not recorded'}</dd></div>
+              <div><dt>Customer phone</dt><dd>{p.phone ? <a href={'tel:' + p.phone}>{p.phone}</a> : 'Not recorded'}</dd></div>
+              <div><dt>Partner</dt><dd>{p.partnerName || p.partner || 'Not recorded'}</dd></div>
+              <div><dt>Destination</dt><dd>{p.area || 'Not recorded'}</dd></div>
+              <div><dt>{p.area === 'Boat' ? 'Boat name' : 'Delivery address'}</dt><dd>{(p.area === 'Boat' ? p.boatName || p.address : p.address) || 'Not recorded'}</dd></div>
+              {p.area === 'Boat' && <>
+                <div><dt>Boat location</dt><dd>{p.boatLocation || 'Not provided'}</dd></div>
+                <div><dt>Departure time</dt><dd>{p.departureTime || 'Not provided'}</dd></div>
+              </>}
+              {p.landmark && <div><dt>Landmark</dt><dd>{p.landmark}</dd></div>}
+              <div><dt>Package description</dt><dd>{p.item || 'Not provided'}</dd></div>
+              {p.packageSize && <div><dt>Package size</dt><dd>{packageSizeLabels[p.packageSize] || p.packageSize}</dd></div>}
+              <div><dt>Delivery instructions</dt><dd>{p.notes || 'Not provided'}</dd></div>
+              <div><dt>Delivery fee</dt><dd>MVR {p.fee}</dd></div>
+              {p.codAmount != null && <div><dt>Cash on delivery</dt><dd>MVR {Number(p.codAmount).toFixed(2)} · {p.codCollectedAt ? 'Cash collected' : 'Awaiting collection'}</dd></div>}
+              <div><dt>Delivery status</dt><dd>{p.status}</dd></div>
+              {p.driver && <div><dt>Assigned driver</dt><dd>{p.driver}</dd></div>}
+              {p.pickedUpAt && <div><dt>Picked up</dt><dd>{formatPackageAddedAt(p.pickedUpAt)}</dd></div>}
+              {p.deliveredAt && <div><dt>Delivered</dt><dd>{formatPackageAddedAt(p.deliveredAt)}</dd></div>}
+              {p.failureReason && <div><dt>Failed delivery reason</dt><dd>{p.failureReason}</dd></div>}
+              {p.proofOfDeliveryPath && <div><dt>Proof of delivery</dt><dd><PackageProofLink path={p.proofOfDeliveryPath} /></dd></div>}
+            </dl>
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+function PackageTable({ packages, partnerView = false }) {
+  if (partnerView) return <PartnerPackageDetails packages={packages} />;
   return (
     <div className="table-wrap">
       <table className="package-desktop-table">

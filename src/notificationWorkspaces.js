@@ -11,4 +11,4 @@ export function notificationWorkspaces(item) {
   if(['driver withdrawal ready to pay','payment ready to make','payment request approved','payment request rejected','payment request paid'].includes(title))return ['Staff','Admin'];
   return ['Admin','Partner','Driver','Staff'];
 }
-export const notificationVisible=(item,workspace)=>notificationWorkspaces(item).includes(workspace);
+export const notificationVisible=(item,workspace)=>workspace==='Finance' ? notificationWorkspaces(item).some(name=>['Admin','Staff'].includes(name)) && String(item?.title||'').trim().toLowerCase()!=='new user awaiting approval' : notificationWorkspaces(item).includes(workspace);

@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
-import { createPackages, getCurrentPartnerId, loadAiAssistantVisibility } from './igoDatabase';
+import { createPackages, getCurrentPartnerId, loadAiAssistantVisibility, loadPartnerDeliveryPricing } from './igoDatabase';
 import './IgoAssistant.css';
 
 const areas = ['Malé', 'Hulhumalé Phase 1', 'Hulhumalé Phase 2', 'Boat'];
 // Match the existing website's default Malé-origin pricing.
 const feeByArea = { 'Malé': 25, 'Hulhumalé Phase 1': 35, 'Hulhumalé Phase 2': 45, 'Boat': 25 };
+const sizeLabels = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large' };
+const configuredSizes = pricing => Object.keys(sizeLabels).filter(size => Number.isFinite(Number(pricing?.packageSizeRates?.[size])) && Number(pricing.packageSizeRates[size]) > 0);
+const allowedAreas = pricing => pricing?.pricingMode === 'package_size' ? ['Malé', 'Hulhumalé', 'Boat'] : areas;
+const validCod = value => /^\d{1,6}(?:\.\d{1,2})?$/.test(String(value).trim()) && Number(value) > 0;
+function deliveryFee(pricing, area, size) {
+  if (!pricing || !allowedAreas(pricing).includes(area)) return null;
+  if (pricing.pricingMode === 'package_size') return configuredSizes(pricing).includes(size) ? Number(pricing.packageSizeRates[size]) : null;
+  if (pricing.pricingMode === 'agreed_flat') return Number.isFinite(Number(pricing.agreedDeliveryFee)) && Number(pricing.agreedDeliveryFee) > 0 ? Number(pricing.agreedDeliveryFee) : null;
+  return pricing.pricingMode === 'route' ? feeByArea[area] ?? null : null;
+}
+const pricingKey = p => JSON.stringify([p?.pricingMode, Number(p?.agreedDeliveryFee || 0), configuredSizes(p).map(size => [size, Number(p.packageSizeRates[size])]), Boolean(p?.codEnabled)]);
 const emptyMessages = [{ role: 'assistant', content: 'Hello! I’m the iGO AI assistant. Ask me about our delivery services, or sign in to get help with your workspace.' }];
-const blank = { customer: '', phone: '', area: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', item: '', notes: '' };
+const blank = { customer: '', phone: '', area: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', item: '', notes: '', packageSize: '', codAmount: '' };
 
 function currentWorkspace() {
   try {
@@ -26,6 +37,8 @@ export default function IgoAssistant() {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingPackages, setPendingPackages] = useState([]);
+  const [partnerPricing, setPartnerPricing] = useState(null);
+  const [draftPartnerId, setDraftPartnerId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [lastCreated, setLastCreated] = useState([]);
@@ -102,6 +115,8 @@ export default function IgoAssistant() {
       if (accountId !== nextId) {
         setMessages(emptyMessages);
         setPendingPackages([]);
+        setPartnerPricing(null);
+        setDraftPartnerId(null);
         setLastCreated([]);
         setError('');
         setDraft('');
@@ -142,6 +157,8 @@ export default function IgoAssistant() {
     setError('');
     setLastCreated([]);
     setPendingPackages([]);
+    setPartnerPricing(null);
+    setDraftPartnerId(null);
     const previous = messages.slice(-6);
     setMessages(current => [...current, { role: 'user', content: message }]);
     setBusy(true);
@@ -162,7 +179,12 @@ export default function IgoAssistant() {
       setWorkspace(payload.workspace || 'Public');
       setMessages(current => [...current, { role: 'assistant', content: payload.reply || 'How can I help?' }]);
       if (Array.isArray(payload.packages) && payload.packages.length) {
-        setPendingPackages(payload.packages.map(p => ({ ...blank, ...p })));
+        if (!payload.partnerId || !payload.partnerPricing) throw new Error('Partner pricing could not be verified. Please try again.');
+        const currentId = await getCurrentPartnerId();
+        if (currentId !== payload.partnerId) throw new Error('Your partner account changed. Please start a new draft.');
+        setPartnerPricing(payload.partnerPricing);
+        setDraftPartnerId(payload.partnerId);
+        setPendingPackages(payload.packages.map(p => ({ ...blank, ...p, area: payload.partnerPricing.pricingMode === 'package_size' && String(p.area).startsWith('Hulhumalé Phase') ? 'Hulhumalé' : p.area, packageSize: configuredSizes(payload.partnerPricing).includes(p.packageSize) ? p.packageSize : '', codAmount: payload.partnerPricing.codEnabled && validCod(p.codAmount) ? p.codAmount : '' })));
       }
     } catch (e) {
       setError(e.message || 'Could not contact the assistant.');
@@ -204,15 +226,19 @@ export default function IgoAssistant() {
     if (saving || !pendingPackages.length) return;
     setError('');
     if (!supabase) { setError('Please sign in before registering packages.'); return; }
+    if (!partnerPricing || !draftPartnerId) throw new Error('Partner pricing is unavailable. Start a new draft.');
     const entries = pendingPackages.map((p, index) => {
       const phone = p.phone.trim().replace(/^\+960[\s-]*/, '').replace(/[\s-]/g, '');
-      if (!areas.includes(p.area)) throw new Error('Package ' + (index + 1) + ': select a destination.');
+      if (!allowedAreas(partnerPricing).includes(p.area)) throw new Error('Package ' + (index + 1) + ': select a destination.');
       if (!p.customer.trim() && !phone) throw new Error('Package ' + (index + 1) + ': enter a recipient name or phone.');
       if (phone && !/^[79]\d{6}$/.test(phone)) throw new Error('Package ' + (index + 1) + ': enter a valid 7-digit Maldives number.');
       if (p.area === 'Boat' && (!p.customer.trim() || !phone)) throw new Error('Package ' + (index + 1) + ': boat deliveries need the recipient name and phone.');
       if (p.area === 'Boat' && !p.boatName.trim()) throw new Error('Package ' + (index + 1) + ': enter the boat name.');
       if (p.area !== 'Boat' && !p.address.trim()) throw new Error('Package ' + (index + 1) + ': enter the delivery address.');
       if (p.departureTime.trim() && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.departureTime.trim())) throw new Error('Package ' + (index + 1) + ': use 24-hour HH:MM departure time.');
+      const fee = deliveryFee(partnerPricing, p.area, p.packageSize);
+      if (fee == null) throw new Error('Package ' + (index + 1) + ': ' + (partnerPricing.pricingMode === 'package_size' ? 'choose a configured package size.' : 'delivery rate is unavailable.'));
+      if (p.codAmount && (!partnerPricing.codEnabled || !validCod(p.codAmount))) throw new Error('Package ' + (index + 1) + ': enter a valid COD amount.');
       return {
         customer: p.customer.trim(), phone,
         area: p.area,
@@ -222,7 +248,7 @@ export default function IgoAssistant() {
         departureTime: p.area === 'Boat' ? p.departureTime.trim() : '',
         landmark: p.area === 'Boat' ? '' : p.landmark.trim(),
         item: p.item.trim(), notes: p.notes.trim(),
-        fee: feeByArea[p.area], status: 'Pending',
+        fee, packageSize: partnerPricing.pricingMode === 'package_size' ? p.packageSize : '', codAmount: partnerPricing.codEnabled && p.codAmount ? Number(p.codAmount) : null, status: 'Pending',
       };
     });
     setSaving(true);
@@ -235,7 +261,13 @@ export default function IgoAssistant() {
         throw new Error('The AI assistant has been disabled by iGO.');
       }
       const partnerId = await getCurrentPartnerId();
-      if (!partnerId) throw new Error('Sign in to an approved partner account.');
+      if (!partnerId || partnerId !== draftPartnerId) throw new Error('Your partner account changed. Please start a new draft.');
+      const latest = await loadPartnerDeliveryPricing(partnerId);
+      if (pricingKey(latest) !== pricingKey(partnerPricing)) {
+        setPartnerPricing(latest);
+        setPendingPackages(current => current.map(p => ({ ...p, area: latest.pricingMode === 'package_size' && p.area.startsWith('Hulhumalé Phase') ? 'Hulhumalé' : allowedAreas(latest).includes(p.area) ? p.area : '', packageSize: configuredSizes(latest).includes(p.packageSize) ? p.packageSize : '', codAmount: latest.codEnabled ? p.codAmount : '' })));
+        throw new Error('Your partner pricing settings changed. Review the updated details before confirming again.');
+      }
       const saved = await createPackages(entries, partnerId);
       setPendingPackages([]);
       setLastCreated(saved.map(p => p.displayId || p.id));
@@ -278,7 +310,7 @@ export default function IgoAssistant() {
                     <summary>Package {index + 1}{p.customer ? ' · ' + p.customer : ''}</summary>
                     <label>Recipient name<input value={p.customer} onChange={e => editPackage(index, 'customer', e.target.value)} maxLength={100} /></label>
                     <label>Recipient phone<input type="tel" value={p.phone} onChange={e => editPackage(index, 'phone', e.target.value)} maxLength={20} /></label>
-                    <label>Destination<select value={p.area} onChange={e => editPackage(index, 'area', e.target.value)}><option value="">Select destination</option>{areas.map(a => <option key={a}>{a}</option>)}</select></label>
+                    <label>Destination<select value={p.area} onChange={e => editPackage(index, 'area', e.target.value)}><option value="">Select destination</option>{allowedAreas(partnerPricing).map(a => <option key={a}>{a}</option>)}</select></label>
                     {p.area === 'Boat' ? (
                       <>
                         <label>Boat name<input value={p.boatName} onChange={e => editPackage(index, 'boatName', e.target.value)} /></label>
@@ -293,10 +325,17 @@ export default function IgoAssistant() {
                     )}
                     <label>Package description<input value={p.item} onChange={e => editPackage(index, 'item', e.target.value)} /></label>
                     <label>Instructions<input value={p.notes} onChange={e => editPackage(index, 'notes', e.target.value)} /></label>
-                    <small>Estimated delivery fee: MVR {feeByArea[p.area] ?? '—'} (Malé-origin default)</small>
+                    {partnerPricing?.pricingMode === 'package_size' && (
+                      <label>Package size *<select required value={p.packageSize} onChange={e => editPackage(index, 'packageSize', e.target.value)}>
+                        <option value="">Choose package size</option>
+                        {configuredSizes(partnerPricing).map(size => <option key={size} value={size}>{sizeLabels[size]} · MVR {Number(partnerPricing.packageSizeRates[size])}</option>)}
+                      </select></label>
+                    )}
+                    {partnerPricing?.codEnabled && <label>Cash on delivery (MVR, optional)<input type="number" min="0.01" max="999999" step="0.01" value={p.codAmount} onChange={e => editPackage(index, 'codAmount', e.target.value)} placeholder="Leave blank for no COD" /></label>}
+                    <small>{deliveryFee(partnerPricing, p.area, p.packageSize) == null ? 'Choose the required delivery details to see the fee.' : 'Delivery fee: MVR ' + deliveryFee(partnerPricing, p.area, p.packageSize) + (partnerPricing?.pricingMode === 'route' ? ' (Malé-origin default)' : '')}</small>
                   </details>
                 ))}
-                <button className="igo-ai-confirm" type="button" onClick={onConfirm} disabled={saving}>{saving ? 'Registering…' : 'Confirm and register ' + pendingPackages.length + ' package(s)'}</button>
+                <button className="igo-ai-confirm" type="button" onClick={onConfirm} disabled={saving || !partnerPricing || pendingPackages.some(p => deliveryFee(partnerPricing, p.area, p.packageSize) == null || (p.codAmount && !validCod(p.codAmount)))}>{saving ? 'Registering…' : 'Confirm and register ' + pendingPackages.length + ' package(s)'}</button>
                 <button className="igo-ai-cancel" type="button" onClick={() => setPendingPackages([])}>Discard drafts</button>
               </div>
             )}

@@ -155,3 +155,16 @@
   .igo-ledger-paper-billing thead th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
   .igo-ledger-paper-breakdown table thead th,.igo-ledger-payment-history thead th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+
+.igo-ledger{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;box-sizing:border-box}
+.igo-ledger-list-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.igo-ledger-list-options label{display:grid;gap:5px;min-width:0;font-size:12px;font-weight:600}
+.igo-ledger-list-options select,.igo-ledger-list-options input,.igo-ledger-pagination select{min-width:0;width:100%;padding:8px;border:1px solid #bfcac3;border-radius:7px;font:inherit;background:transparent;color:inherit}
+.igo-ledger-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;padding:8px 0}
+.igo-ledger-pagination>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.igo-ledger-pagination label{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.igo-ledger-pagination select{width:auto}
+.igo-ledger-pagination button{padding:8px;border:1px solid #bfcac3;border-radius:7px;background:transparent;color:inherit;font-size:12px}
+.igo-ledger-customer{font-weight:650}
+.igo-ledger-invoices{scroll-margin-top:80px}
+@media(max-width:600px){.igo-ledger-list-options{grid-template-columns:repeat(2,minmax(0,1fr))}.igo-ledger-invoice-main{min-width:105px}.igo-ledger-invoice-value{white-space:normal;overflow-wrap:anywhere;max-width:44%}.igo-ledger-pagination{padding-bottom:12px}.igo-ledger-invoice-row>summary{gap:6px}.igo-ledger-tools input{min-width:0}}

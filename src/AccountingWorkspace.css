@@ -1,0 +1,19 @@
+.accounting-workspace{display:grid;gap:14px;padding:16px;border:1px solid #dce3df;border-radius:12px;background:var(--card-bg,transparent);min-width:0;color:inherit}
+.accounting-workspace h2,.accounting-workspace h3,.accounting-workspace p{margin:0 0 6px}
+.accounting-workspace nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.accounting-workspace button{padding:8px 12px;border:1px solid #9ca7a1;border-radius:7px;background:transparent;color:inherit;cursor:pointer;font-size:13px;min-height:36px}
+.accounting-workspace button[aria-pressed=true]{background:#facc15;color:#17211b;border-color:#eab308;font-weight:700}
+.accounting-workspace button:disabled{opacity:.5;cursor:not-allowed}
+.accounting-workspace .accounting-form{display:grid;gap:10px;padding:12px;border:1px solid #a0aca5;border-radius:8px}
+.accounting-workspace label{display:grid;gap:4px;font-size:13px;min-width:0}
+.accounting-workspace input,.accounting-workspace select{min-width:0;width:100%;padding:8px;border-radius:6px;font-size:13px}
+.accounting-workspace fieldset{display:grid;gap:6px;border:1px solid #b6c0ba;border-radius:7px;min-width:0}
+.accounting-workspace .accounting-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.accounting-workspace .accounting-account{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;gap:8px;margin-bottom:4px}
+.accounting-workspace .accounting-account span:last-child{white-space:nowrap;font-size:11px}
+.accounting-workspace details{border:1px solid #b6c0ba;border-radius:7px;padding:10px;margin:6px 0;overflow-wrap:anywhere}
+.accounting-workspace summary{cursor:pointer;font-weight:600}
+.accounting-workspace .accounting-table{overflow:auto;max-width:100%}
+.accounting-workspace table{width:100%;border-collapse:collapse;font-size:12px}
+.accounting-workspace th,.accounting-workspace td{padding:8px;border-bottom:1px solid #b6c0ba;text-align:right;font-variant-numeric:tabular-nums}
+.accounting-workspace th:first-child,.accounting-workspace td:first-child{text-align:left;min-width:140px}

@@ -1675,7 +1675,7 @@ export default function App() {
   };
 
   function handleNotificationNavigate(item) {
-    if (!notificationVisible(item, workspace)) return;
+    if (!notificationVisible(item, workspace === 'Finance' ? databaseProfile?.role === 'admin' ? 'Admin' : 'Staff' : workspace)) return;
     const explicitPage = [item.target_page, item.related_page, item.page, item.destination]
       .find((value) => typeof value === 'string' && value.trim());
     const explicitTarget = [
@@ -1725,8 +1725,8 @@ export default function App() {
     } else if (/driver withdrawal request/.test(title)) {
       destination = destination || 'Finance Management';
       targetId = targetId || 'admin-withdrawal-requests';
-      targetWorkspace = workspace === 'Staff' ? 'Staff' : 'Admin';
-      if (workspace === 'Staff') { destination = 'Staff Operations'; targetId = 'staff-payment-status'; }
+      targetWorkspace = databaseProfile?.role === 'staff' ? 'Staff' : 'Admin';
+      if (databaseProfile?.role === 'staff') { destination = 'Staff Operations'; targetId = 'staff-payment-status'; }
     } else if (/partner payment submitted/.test(title)) {
       destination = destination || 'Finance Management';
       targetId = targetId || 'admin-payment-review';
@@ -1752,12 +1752,12 @@ export default function App() {
       destination = workspace === 'Admin' ? 'Approvals' : 'Profile';
       targetId = targetId || (workspace === 'Admin' ? 'pending-account-approvals' : 'profile-details');
       if (workspace === 'Admin') targetWorkspace = 'Admin';
-    } else if (!destination && workspace === 'Staff' && /(payment|withdrawal|expense|financial|finance)/.test(details)) {
+    } else if (!destination && (workspace === 'Staff' || (workspace === 'Finance' && databaseProfile?.role==='staff')) && /(payment|withdrawal|expense|financial|finance)/.test(details)) {
       destination = 'Staff Operations'; targetId = targetId || 'staff-payment-status'; targetWorkspace = 'Staff';
     } else if (!destination && /(invoice|payment|withdrawal|expense|financial|finance|billing)/.test(details)) {
-      destination = workspace === 'Admin' ? 'Finance Management' : 'Invoices & Payments';
-      targetId = targetId || (workspace === 'Admin' ? 'admin-payment-review' : 'partner-invoice-payment-options');
-      if (workspace === 'Admin') targetWorkspace = 'Admin';
+      destination = ['Admin','Finance'].includes(workspace) ? 'Finance Management' : 'Invoices & Payments';
+      targetId = targetId || (['Admin','Finance'].includes(workspace) ? 'admin-payment-review' : 'partner-invoice-payment-options');
+      if (['Admin','Finance'].includes(workspace)) targetWorkspace = 'Admin';
       else if (workspace === 'Driver') {
         destination = 'Driver Overview';
         targetId = 'driver-earnings';
@@ -1791,8 +1791,17 @@ export default function App() {
       else if (destination === 'Staff Operations') targetWorkspace = 'Staff';
     }
 
+    // Keep finance notifications inside the authorised finance workspace.
+    if(financeAllowed && databaseProfile?.role==='admin' && targetWorkspace==='Admin' && financePages.includes(destination)){
+      targetWorkspace='Finance';
+      if(destination==='Finance Management')destination=targetId==='admin-withdrawal-requests'?'Rider Commissions':'Payment Approvals';
+    }
+    if(financeAllowed && databaseProfile?.role==='staff' && targetId==='staff-payment-status'){
+      destination='Payment Approvals';targetWorkspace='Finance';
+    }
     const navigate = async () => {
-      if (databaseProfile?.role === 'admin' && targetWorkspace && workspace !== targetWorkspace) {
+      if (targetWorkspace && ['admin','staff'].includes(databaseProfile?.role) && !availableWorkspaces.includes(targetWorkspace)) return;
+      if (['admin','staff'].includes(databaseProfile?.role) && targetWorkspace && workspace !== targetWorkspace && availableWorkspaces.includes(targetWorkspace)) {
         await switchWorkspace(targetWorkspace);
       }
       if (destination === 'Packages' && packageReference) setSearch(String(packageReference));

@@ -2594,7 +2594,7 @@ export default function App() {
       ? financeAllowed ? [
           ['Financial Overview','⌂'],
           ...(databaseProfile?.role === 'admin' ? [
-            ['Invoices & Payments','▣'],['Customer Accounts','♙'],['Business Expenses','▤'],['Payment Approvals','✓'],['Rider Commissions','↗'],['COD Collections','▥'],['Cash & Bank','▧'],['Financial Reports','▤']
+            ['Invoices & Payments','▣'],['Customer Accounts','♙'],['Business Expenses','▤'],['Payment Approvals','✓'],['Rider Commissions','↗'],['COD Collections','▥'],['Cash & Bank','▧','Payment account'],['Financial Reports','▤']
           ] : [['Payment Approvals','✓']]),
           ...(hasAccountingAccess ? [['Ledger Accounts','▤']] : []),
         ] : []
@@ -2863,7 +2863,7 @@ export default function App() {
           >
             <span>{icon}</span>
             {label}
-            {workspace === 'Admin' && name === 'Finance Management' && pendingWithdrawalCount > 0 && (
+            {((workspace === 'Admin' && name === 'Open Finance Workspace') || (workspace === 'Finance' && name === 'Rider Commissions')) && pendingWithdrawalCount > 0 && (
               <span className="withdrawal-alert-badge" aria-label={pendingWithdrawalCount + ' pending driver withdrawals'}>
                 {pendingWithdrawalCount}
               </span>
@@ -3136,8 +3136,8 @@ export default function App() {
                 ? <FinanceOverview key="overview" isSuperadmin={isSuperadmin} onNavigate={setPage}/>
                 : <section className="accounting-workspace"><h2>Finance tasks</h2><p>Review and submit requests according to your assigned role. Company-wide accounting is restricted to authorised finance approvers.</p><button type="button" onClick={()=>setPage('Payment Approvals')}>Open payment requests</button>{hasAccountingAccess&&<button type="button" onClick={()=>setPage('Ledger Accounts')}>Open ledger accounts</button>}</section>)}
               {databaseProfile?.role === 'admin' && page === 'Customer Accounts' && <FinanceOverview key="customers" view="customers" isSuperadmin={isSuperadmin}/>}
-              {databaseProfile?.role === 'admin' && ['Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Financial Reports','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} initialTab={({ 'Business Expenses':'Expenses','Cash & Bank':'Settings','Financial Reports':'Day-end' })[page]||'Invoices'} focusHeading={page==='Rider Commissions'?'Driver withdrawal requests':undefined}/>}
-              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} initialTab="Invoices" focusHeading="Payment verification"/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
+              {databaseProfile?.role === 'admin' && ['Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Financial Reports','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} sectionOnly={({ 'Invoices & Payments':'invoices','Business Expenses':'expenses','Cash & Bank':'bank','Rider Commissions':'riders','Financial Reports':'reports' })[page]}/>}
+              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} sectionOnly="approvals"/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
               {databaseProfile?.role==='admin' && page==='COD Collections' && <><CodCollectionsDashboard packages={newestPackages} workspace="Admin"/><CodSettlementManagement workspace="Admin"/></>}
             </SectionErrorBoundary>
           )}
@@ -6983,7 +6983,7 @@ function ManualNotificationsManagement() {
   );
 }
 
-function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading }) {
+function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading, sectionOnly }) {
   const financeTabs = workspace === 'Admin'
     ? ['Invoices', 'Expenses', 'Day-end', 'Settings']
     : ['Invoices', 'Expenses', 'Reports', 'Settings'];
@@ -7002,7 +7002,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     } catch {
       // Keep the selected tab for the current render if storage is unavailable.
     }
-    if (mode !== 'management') return undefined;
+    if (mode !== 'management' || sectionOnly) return undefined;
     const target = (activeFinanceTab===initialTab && focusHeading) || {
       Invoices: 'Invoices & collections',
       Expenses: 'Record business expense',
@@ -7016,7 +7016,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
     return () => window.clearTimeout(timer);
-  }, [activeFinanceTab, workspace, mode, initialTab, focusHeading]);
+  }, [activeFinanceTab, workspace, mode, initialTab, focusHeading, sectionOnly]);
   const [overviewMonth, setOverviewMonth] = useState(() => {
     const now = new Date();
     return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
@@ -8481,7 +8481,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   );
   return (
     <section style={{ paddingBottom: 28 }}>
-      {mode === 'management' && (
+      {mode === 'management' && !sectionOnly && (
         <nav aria-label="Finance sections" style={{ display: 'flex', alignItems: 'stretch', gap: 4, overflowX: 'auto', whiteSpace: 'nowrap', padding: '0 2px', marginBottom: 18, borderBottom: '1px solid #dfe7e2' }}>
           {[
             ['Invoices', 'Invoices & collections'],
@@ -8500,9 +8500,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           ))}
         </nav>
       )}
-      {mode === 'management' && <h2>Invoices &amp; collections</h2>}
+      {mode === 'management' && !sectionOnly && <h2>Invoices &amp; collections</h2>}
       {!liveMode && <div className="notice">Demo mode.</div>}
-      <section style={panel}>
+      {(!sectionOnly || sectionOnly==='invoices') && <section style={panel}>
         <h3>Invoices</h3>{mode === 'management' && <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 14 }}>
             <div className="invoice-cutoff-controls">
@@ -8598,10 +8598,10 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
             </form>
           </section>
         )}
-      </section>
+      </section>}
       {mode === 'management' && (
       <>
-      <section id="admin-payment-review" style={panel}>
+      {(!sectionOnly || sectionOnly==='approvals') && <section id="admin-payment-review" style={panel}>
         <h3>Payments awaiting review</h3>
         {paymentReviewFeedback && <p role={paymentReviewFeedback.type === 'error' ? 'alert' : 'status'} aria-live={paymentReviewFeedback.type === 'error' ? 'assertive' : 'polite'} className="notice" style={paymentReviewFeedback.type === 'error' ? { color: '#7f1d1d', background: '#fee2e2', border: '1px solid #fca5a5' } : undefined}>{paymentReviewFeedback.message}</p>}
         {pendingPayments.length ? (
@@ -8719,8 +8719,8 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         ) : (
           <p>None pending.</p>
         )}
-      </section>
-      <section id="admin-withdrawal-requests" style={panel}>
+      </section>}
+      {(!sectionOnly || sectionOnly==='riders') && <section id="admin-withdrawal-requests" style={panel}>
         <h3>Driver withdrawal requests</h3>
         <p>New requests: <strong>{withdrawalRequests.filter((request) => request.status === 'pending').length}</strong> · Review bank details and record decisions.</p>
         {withdrawalRequests.length ? (
@@ -8746,20 +8746,22 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         ) : (
           <p>No driver withdrawal requests.</p>
         )}
-      </section>
-      <section style={panel}>
+      </section>}
+      {(!sectionOnly || sectionOnly==='expenses') && <section style={panel}>
         <h3>Record business expense</h3>
         <p>Record paid costs such as petrol, maintenance, or supplies.</p>
         <form onSubmit={recordExpense} className="finance-expense-form">
           <label>Date<input type="date" required value={expenseDraft.date} onChange={(event) => setExpenseDraft((current) => ({ ...current, date: event.target.value }))} /></label>
-          <label>Category<select value={expenseDraft.category} onChange={(event) => setExpenseDraft((current) => ({ ...current, category: event.target.value }))}>{['Fuel / petrol', 'Vehicle maintenance', 'Supplies', 'Rent', 'Utilities', 'Other'].map((category) => <option key={category}>{category}</option>)}</select></label>
+          <label>Category<select value={expenseDraft.category} onChange={(event) => setExpenseDraft((current) => ({ ...current, category: event.target.value }))}>{['Fuel / petrol', 'Vehicle maintenance', 'Supplies', 'Rent', 'Utilities', 'Company registration', 'Website and hosting', 'Software subscriptions', 'Marketing', 'Bank charges', 'Other'].map((category) => <option key={category}>{category}</option>)}</select></label>
           <label>Description<input required placeholder="Petrol for delivery van" value={expenseDraft.description} onChange={(event) => setExpenseDraft((current) => ({ ...current, description: event.target.value }))} /></label>
           <label>Paid to<input required placeholder="Supplier or recipient" value={expenseDraft.paidTo} onChange={(event) => setExpenseDraft((current) => ({ ...current, paidTo: event.target.value }))} /></label>
           <label>Amount (MVR)<input type="number" min="0.01" step="0.01" required value={expenseDraft.amount} onChange={(event) => setExpenseDraft((current) => ({ ...current, amount: event.target.value }))} /></label>
           <label>Receipt / reference (optional)<input value={expenseDraft.reference} onChange={(event) => setExpenseDraft((current) => ({ ...current, reference: event.target.value }))} /></label>
           <button style={buttonStyle} type="submit">Record paid expense</button>
         </form>
-      </section>
+        {sectionOnly==='expenses'&&<><h3>Recorded expenses</h3><div className="accounting-table"><table><thead><tr><th>Date</th><th>Category / description</th><th>Paid to</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{billing.expenses.map(e=><tr key={e.id}><td>{e.date||e.expenseDate||'—'}</td><td>{e.category} · {e.description}</td><td>{e.paidTo}</td><td>{money(e.amount)}</td><td>{e.reference||'—'}</td></tr>)}</tbody></table></div>{!billing.expenses.length&&<p>No recorded expenses.</p>}</>}
+      </section>}
+      {(!sectionOnly || sectionOnly==='reports') && <>
       {workspace === 'Admin' && <DayEndReport packages={packages} invoices={billing.invoices} payments={billing.payments} expenses={billing.expenses} withdrawals={withdrawalRequests} />}
       {workspace !== 'Admin' && (
       <section style={panel}>
@@ -8915,7 +8917,8 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         </p>
       </section>
 
-      <section style={panel}>
+      </>}
+      {(!sectionOnly || sectionOnly==='riders') && <section style={panel}>
         <h3>Recorded driver outgoings</h3>
         <p>Paid withdrawals · Total out: {money(withdrawalRequests.filter((request) => request.status === 'paid').reduce((sum, request) => sum + Number(request.amount || 0), 0))}</p>
         {withdrawalRequests.some((request) => request.status === 'paid') ? (
@@ -8929,9 +8932,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         ) : (
           <p>No approved driver withdrawals recorded.</p>
         )}
-      </section>
+      </section>}
 
-      <section style={panel}>
+      {(!sectionOnly || sectionOnly==='bank') && <section style={panel}>
         <h3>Payment account settings</h3>
         <p>
           Shown to partners on unpaid invoices. {liveMode ? 'Saved in the database.' : 'Saved in this demo workspace.'}
@@ -8963,7 +8966,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         <button style={buttonStyle} type="button" onClick={persistPaymentAccount}>
           Save payment account
         </button>
-      </section>
+      </section>}
       </>
       )}
       {liveMode && databaseFinanceError && <p role="alert" className="notice">{databaseFinanceError}</p>}

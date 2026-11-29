@@ -12,6 +12,24 @@ const dateLabel = (value) => {
   if (Number.isNaN(date.getTime())) return 'Not set';
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Indian/Maldives', day: '2-digit', month: 'short', year: 'numeric' }).format(date);
 };
+const invoiceDay = (value) => {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return value;
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat('sv-SE',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+};
+const invoiceDateRange = (period,from,to) => {
+  const today=nowMaldivesDate();
+  if(period==='today')return [today,today];
+  if(period==='month')return [today.slice(0,7)+'-01',today];
+  if(period==='lastMonth'){
+    const end=new Date(today.slice(0,7)+'-01T00:00:00Z');
+    end.setUTCDate(0);
+    const last=end.toISOString().slice(0,10);
+    return [last.slice(0,7)+'-01',last];
+  }
+  return period==='custom'?[from,to]:['',''];
+};
 const numeric = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
 const balance = (i) => Math.max(0, numeric(i.amount) - numeric(i.paidAmount));
 const isVoid = (i) => String(i.status || '').toLowerCase() === 'void';
@@ -193,9 +211,9 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
   return (
     <details className="igo-ledger-invoice-row">
       <summary>
-        <span className="igo-ledger-invoice-main"><strong>{invoice.id}</strong><small>{dateLabel(invoice.createdAt)} · {invoice.lines?.length || 0} item(s)</small></span>
+        <span className="igo-ledger-invoice-main"><strong>{invoice.id}</strong>{isAdmin&&<small className="igo-ledger-customer">{invoice.partner||'Customer'}</small>}<small>{dateLabel(invoice.createdAt)} · {invoice.lines?.length || 0} line(s)</small></span>
         <span className={'igo-ledger-status igo-ledger-status-' + balanceStatus(invoice).toLowerCase().replaceAll(' ', '-')}>{balanceStatus(invoice)}</span>
-        <strong className="igo-ledger-invoice-value">{money(balance(invoice))}<small>outstanding</small></strong>
+        <strong className="igo-ledger-invoice-value">{money(invoice.amount)}<small>{balance(invoice)>0?money(balance(invoice))+' due':'Total'}</small></strong>
         <span aria-hidden="true" className="igo-ledger-chevron">⌄</span>
       </summary>
       <div className="igo-ledger-expanded">
@@ -234,6 +252,9 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
   const [actualPartnerId, setActualPartnerId] = useState(null);
   const [filter, setFilter] = useState(initialFilter);
   const [search, setSearch] = useState('');
+  const [period,setPeriod]=useState('all'),[from,setFrom]=useState(''),[to,setTo]=useState('');
+  const [sort,setSort]=useState('newest'),[pageSize,setPageSize]=useState(10),[page,setPage]=useState(1);
+  useEffect(()=>setPage(1),[selectedPartner,filter,search,period,from,to,sort,pageSize]);
   const [loadError, setLoadError] = useState('');
   const [printDoc, setPrintDoc] = useState(null);
   useEffect(() => {
@@ -286,7 +307,11 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
     return { outstanding, paid, invoiced, overdue, pending, unpaidCount: filteredInvoices.filter(i => balance(i) > 0).length };
   }, [filteredInvoices, visiblePayments]);
 
+  const [dateFrom,dateTo]=invoiceDateRange(period,from,to);
+  const invalidRange=Boolean(dateFrom&&dateTo&&dateFrom>dateTo);
   const listedInvoices = filteredInvoices.filter(i => {
+    const day=invoiceDay(i.createdAt);
+    if(invalidRange||((dateFrom||dateTo)&&!day)||(dateFrom&&day<dateFrom)||(dateTo&&day>dateTo))return false;
     const s = balanceStatus(i);
     if (filter === 'outstanding' && balance(i) <= 0) return false;
     if (filter === 'paid' && s !== 'Paid') return false;
@@ -298,7 +323,17 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
     const term = search.trim().toLowerCase();
     const lines = i.lines || [];
     return !term || [i.id, i.partner, ...lines.map(line => line.packageId || ''), ...lines.map(line => line.customer || '')].join(' ').toLowerCase().includes(term);
+  }).sort((a,b)=>{
+    const serialA=String(a.id||''),serialB=String(b.id||'');
+    const comparison=(invoiceDay(b.createdAt)||'').localeCompare(invoiceDay(a.createdAt)||'')||serialB.localeCompare(serialA,undefined,{numeric:true});
+    return sort==='oldest'?-comparison:comparison;
   });
+  const pageCount=Math.max(1,Math.ceil(listedInvoices.length/pageSize));
+  const currentPage=Math.min(page,pageCount);
+  const first=(currentPage-1)*pageSize;
+  const pageInvoices=listedInvoices.slice(first,first+pageSize);
+  useEffect(()=>{if(page>pageCount)setPage(pageCount);},[page,pageCount]);
+  const movePage=next=>{setPage(next);document.getElementById('igo-invoice-list')?.scrollIntoView({block:'start',behavior:'smooth'});};
 
   const credit = partnerId ? numeric(partnerCredits[partnerId]) : 0;
   const exportStatement = () => {
@@ -338,11 +373,22 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
             <button type="button" key={key} className={filter === key ? 'is-active' : ''} onClick={() => setFilter(key)}>{label}</button>
           ))}
         </div>
-        <input type="search" aria-label="Search invoices, packages and recipients" placeholder="Search invoice / package" value={search} onChange={e => setSearch(e.target.value)} />
+        <input type="search" aria-label="Search invoices, packages and recipients" placeholder="Search invoice / customer / package" value={search} onChange={e => setSearch(e.target.value)} />
       </div>
-      <div className="igo-ledger-invoices">
-        {listedInvoices.map(invoice => <InvoiceDetail key={invoice.id} invoice={invoice} payments={visiblePayments} codInvoiceAllocations={visibleCodAllocations} isAdmin={isAdmin} canManageDueDates={canManageDueDates} liveMode={liveMode} onDueDateChanged={onDueDateChanged} openPrint={exportInvoice} showCod={showCod} />)}
+      <div className="igo-ledger-list-options">
+        <label>Invoice date<select value={period} onChange={e=>setPeriod(e.target.value)}><option value="all">All dates</option><option value="today">Today</option><option value="month">This month</option><option value="lastMonth">Last month</option><option value="custom">Custom range</option></select></label>
+        <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+        <label>Per page<select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}>{[10,25,50].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+        {period==='custom'&&<><label>From<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></>}
+      </div>
+      {invalidRange&&<p role="alert" className="igo-ledger-error">Start date must be on or before end date.</p>}
+      <div className="igo-ledger-invoices" id="igo-invoice-list">
+        {pageInvoices.map(invoice => <InvoiceDetail key={invoice.id} invoice={invoice} payments={visiblePayments} codInvoiceAllocations={visibleCodAllocations} isAdmin={isAdmin} canManageDueDates={canManageDueDates} liveMode={liveMode} onDueDateChanged={onDueDateChanged} openPrint={exportInvoice} showCod={showCod} />)}
         {!listedInvoices.length && <p className="igo-ledger-empty">No invoices match this selection.</p>}
+      </div>
+      <div className="igo-ledger-pagination">
+        <span>Showing {listedInvoices.length?first+1:0}–{Math.min(first+pageSize,listedInvoices.length)} of {listedInvoices.length}</span>
+        <div><button type="button" disabled={currentPage<=1} onClick={()=>movePage(currentPage-1)}>‹ Previous</button><label>Page <select aria-label="Invoice page" value={currentPage} onChange={e=>movePage(Number(e.target.value))}>{Array.from({length:pageCount},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select> of {pageCount}</label><button type="button" disabled={currentPage>=pageCount} onClick={()=>movePage(currentPage+1)}>Next ›</button></div>
       </div>
       <p className="igo-ledger-footnote">{showCod ? 'Payment transfers and COD offsets remain outstanding until confirmed by iGO.' : 'Payments and adjustments remain outstanding until confirmed by iGO.'} PDF statements open a print preview; choose “Save as PDF” in your device’s print options.</p>
       {printDoc && <PrintModal doc={{ ...printDoc, showCod }} close={() => setPrintDoc(null)} />}

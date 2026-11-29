@@ -239,6 +239,17 @@ export async function getDriverIdByName(name) {
   return data.id;
 }
 
+// Fetch in bounded batches to avoid the PostgREST maximum-row response limit.
+async function financeRows(query) {
+  const data=[];
+  const batchSize=500;
+  for(let offset=0;;offset+=batchSize){
+    const result=await query.range(offset,offset+batchSize-1);
+    if(result.error)return result;
+    data.push(...(result.data||[]));
+    if((result.data||[]).length<batchSize)return {data,error:null};
+  }
+}
 export async function loadFinanceRecords({ workspace = 'Admin', partnerId } = {}) {
   const isAdmin = workspace === 'Admin';
   const client = requireClient();
@@ -255,14 +266,14 @@ export async function loadFinanceRecords({ workspace = 'Admin', partnerId } = {}
   let partnerQuery = client.from('partners').select('id,invoice_cutoff').order('created_at', { ascending: false });
   if (partnerId) partnerQuery = partnerQuery.eq('id', partnerId);
   const [invoiceResult, paymentResult, expenseResult, withdrawalResult, accountResult, partnerResult, creditResult, codAllocationResult] = await Promise.all([
-    invoiceQuery,
-    paymentQuery,
-    isAdmin ? client.from('business_expenses').select('*').order('expense_date', { ascending: false }) : Promise.resolve({ data: [], error: null }),
-    isAdmin ? client.from('driver_withdrawal_requests').select('*,drivers(name)').order('requested_at', { ascending: false }) : Promise.resolve({ data: [], error: null }),
-    client.from('bank_accounts').select('*').order('created_at', { ascending: false }),
-    partnerQuery,
-    creditQuery,
-    codAllocationQuery,
+    financeRows(invoiceQuery.order('id')),
+    financeRows(paymentQuery.order('id')),
+    isAdmin ? financeRows(client.from('business_expenses').select('*').order('expense_date', { ascending: false }).order('id')) : Promise.resolve({ data: [], error: null }),
+    isAdmin ? financeRows(client.from('driver_withdrawal_requests').select('*,drivers(name)').order('requested_at', { ascending: false }).order('id')) : Promise.resolve({ data: [], error: null }),
+    financeRows(client.from('bank_accounts').select('*').order('created_at', { ascending: false }).order('id')),
+    financeRows(partnerQuery.order('id')),
+    financeRows(creditQuery.order('id')),
+    financeRows(codAllocationQuery.order('settlement_id').order('invoice_id')),
   ]);
   for (const result of [invoiceResult, paymentResult, expenseResult, withdrawalResult, accountResult, partnerResult, creditResult, codAllocationResult]) {
     if (result.error) throw result.error;

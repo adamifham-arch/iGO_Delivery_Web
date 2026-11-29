@@ -227,12 +227,12 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
   );
 }
 
-export default function PartnerInvoiceLedger({ invoices = [], payments = [], codInvoiceAllocations = [], partnerCredits = {}, accountName = '', accountNumber = '', workspace = 'Admin', liveMode = false, canManageDueDates = false, onDueDateChanged, showCod = workspace === 'Admin' }) {
+export default function PartnerInvoiceLedger({ invoices = [], payments = [], codInvoiceAllocations = [], partnerCredits = {}, accountName = '', accountNumber = '', workspace = 'Admin', liveMode = false, canManageDueDates = false, onDueDateChanged, showCod = workspace === 'Admin', initialFilter = 'outstanding' }) {
   const isAdmin = workspace === 'Admin';
   const [partners, setPartners] = useState([]);
   const [selectedPartner, setSelectedPartner] = useState('all');
   const [actualPartnerId, setActualPartnerId] = useState(null);
-  const [filter, setFilter] = useState('outstanding');
+  const [filter, setFilter] = useState(initialFilter);
   const [search, setSearch] = useState('');
   const [loadError, setLoadError] = useState('');
   const [printDoc, setPrintDoc] = useState(null);
@@ -290,6 +290,8 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
     const s = balanceStatus(i);
     if (filter === 'outstanding' && balance(i) <= 0) return false;
     if (filter === 'paid' && s !== 'Paid') return false;
+    if (filter === 'settled' && numeric(i.paidAmount) <= 0) return false;
+    if (filter === 'historical' && !i.historical) return false;
     if (filter === 'overdue' && s !== 'Overdue') return false;
     if (filter === 'partial' && !(numeric(i.paidAmount) > 0 && balance(i) > 0)) return false;
     if (filter === 'unpaid' && !(numeric(i.paidAmount) === 0 && balance(i) > 0)) return false;
@@ -332,7 +334,7 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
       </div>
       <div className="igo-ledger-tools">
         <div className="igo-ledger-filters" role="group" aria-label="Filter invoices">
-          {[['outstanding', 'Outstanding'], ['unpaid','Unpaid'], ['partial','Partially paid'], ['overdue','Overdue'], ['paid','Paid'], ['all','All']].map(([key,label]) => (
+          {[['outstanding', 'Outstanding'], ['unpaid','Unpaid'], ['partial','Partially paid'], ['overdue','Overdue'], ['paid','Paid'], ...(isAdmin?[['settled','With payments'],['historical','Historical']]:[]), ['all','All']].map(([key,label]) => (
             <button type="button" key={key} className={filter === key ? 'is-active' : ''} onClick={() => setFilter(key)}>{label}</button>
           ))}
         </div>

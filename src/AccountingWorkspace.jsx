@@ -1,0 +1,68 @@
+import { useEffect, useState, useMemo } from 'react';
+import { supabase } from './supabase';
+import './AccountingWorkspace.css';
+const types=['asset','liability','equity','revenue','expense'];
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const money=n=>Number(n/100).toLocaleString('en-MV',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cents=v=>Math.round(Number(v||0)*100);
+const line=()=>({code:'',debit:'',credit:''});
+const emptyDraft=()=>({entry_date:today(),description:'',lines:[line(),line()]});
+async function readAll(table,order){
+  const result=[];
+  for(let offset=0;;offset+=500){
+    let query=supabase.from(table).select('*').order(order);
+    if(order!=='code')query=query.order('id');
+    const {data,error}=await query.range(offset,offset+499);
+    if(error)throw error;
+    result.push(...data);
+    if(data.length<500)return result;
+  }
+}
+export default function AccountingWorkspace(){
+  const [tab,setTab]=useState('accounts'),[accounts,setAccounts]=useState([]),[entries,setEntries]=useState([]);
+  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+  const [selected,setSelected]=useState(''),[draft,setDraft]=useState(emptyDraft),[account,setAccount]=useState({code:'',name:'',account_type:'asset',parent_code:''});
+  async function refresh(){
+    setReady(false);setError('');
+    try{
+      if(!supabase)throw Error('Sign in to access accounting.');
+      const [a,j]=await Promise.all([readAll('igo_ledger_accounts','code'),readAll('igo_ledger_journals','entry_date')]);
+      if(!a.length)throw Error('Accounting access is unavailable or accounts are not configured.');
+      setAccounts(a);setEntries(j);setReady(true);
+    }catch(e){setAccounts([]);setEntries([]);setError(e.message||'Unable to load accounting.');}
+  }
+  useEffect(()=>{void refresh();},[]);
+  const accountMap=useMemo(()=>Object.fromEntries(accounts.map(a=>[a.code,a])),[accounts]);
+  const totals=useMemo(()=>{
+    const t={};for(const e of entries)for(const l of e.lines){const x=t[l.code]||{debit:0,credit:0};x.debit+=cents(l.debit);x.credit+=cents(l.credit);t[l.code]=x;}return t;
+  },[entries]);
+  const debits=draft.lines.reduce((n,l)=>n+cents(l.debit),0),credits=draft.lines.reduce((n,l)=>n+cents(l.credit),0);
+  const balanced=debits>0&&debits===credits&&draft.lines.every(l=>accountMap[l.code]&&[l.debit,l.credit].every(v=>v===''||/^\d+(?:\.\d{1,2})?$/.test(v))&&((cents(l.debit)>0)!==(cents(l.credit)>0)));
+  const reversed=new Set(entries.filter(e=>e.reversal_of).map(e=>e.reversal_of));
+  async function save(table,record,message){
+    if(busy||!ready)return false;setBusy(true);setError('');setNotice('');
+    try{const {error}=await supabase.from(table).insert(record);if(error)throw error;setNotice(message);await refresh();return true;}
+    catch(e){setError(e.message||'Could not save.');return false;}finally{setBusy(false);}
+  }
+  async function addAccount(e){e.preventDefault();if(await save('igo_ledger_accounts',{...account,code:account.code.trim().toUpperCase(),name:account.name.trim(),parent_code:account.parent_code||null},'Account created.'))setAccount({code:'',name:'',account_type:'asset',parent_code:''});}
+  async function post(e){e.preventDefault();if(!balanced)return;if(!window.confirm('Post this balanced entry? Posted entries can only be corrected by reversal.'))return;
+    if(await save('igo_ledger_journals',{entry_date:draft.entry_date,description:draft.description.trim(),lines:draft.lines.map(l=>({code:l.code,debit:cents(l.debit)/100,credit:cents(l.credit)/100}))},'Journal posted.')){setDraft(emptyDraft());setTab('journals');}}
+  async function reverse(e){if(!window.confirm('Post an exact reversal dated today?'))return;await save('igo_ledger_journals',{entry_date:today(),description:'Reversal · '+e.description.slice(0,285),reversal_of:e.id,lines:e.lines.map(l=>({code:l.code,debit:l.credit,credit:l.debit}))},'Reversal posted.');}
+  function changeLine(i,key,value){setDraft(d=>({...d,lines:d.lines.map((l,n)=>n===i?{...l,[key]:value}:l)}));}
+  let running=0;const ledger=entries.flatMap(e=>e.lines.filter(l=>l.code===selected).map(l=>{running+=cents(l.debit)-cents(l.credit);return {e,l,running};}));
+  const debitTotal=Object.values(totals).reduce((n,x)=>n+x.debit,0),creditTotal=Object.values(totals).reduce((n,x)=>n+x.credit,0);
+  return <section className="accounting-workspace">
+    <header><h2>Accounts &amp; Finance</h2><p>General accounting · MVR · Manual journal foundation</p><p>Delivery invoices, payments and COD are not automatically posted yet. Import and reconcile opening balances before using these reports as official accounts.</p></header>
+    <button type="button" onClick={refresh} disabled={busy}>Refresh accounts</button>
+    {error&&<p role="alert" className="notice">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {!ready?<p>Accounting requires the reviewed database setup and authorised access. No estimated or demo balances are displayed.</p>:<>
+    <nav aria-label="Accounting sections">{[['accounts','Chart of accounts'],['new','New journal'],['journals','Journal entries'],['ledger','General ledger'],['trial','Trial balance']].map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+    {tab==='accounts'&&<><form onSubmit={addAccount} className="accounting-form"><h3>Create ledger account</h3><label>Code<input required value={account.code} onChange={e=>setAccount(a=>({...a,code:e.target.value}))} placeholder="1030-001"/></label><label>Name<input required maxLength={100} value={account.name} onChange={e=>setAccount(a=>({...a,name:e.target.value}))}/></label><label>Type<select value={account.account_type} onChange={e=>setAccount(a=>({...a,account_type:e.target.value,parent_code:''}))}>{types.map(t=><option key={t}>{t}</option>)}</select></label><label>Parent account (optional)<select value={account.parent_code} onChange={e=>setAccount(a=>({...a,parent_code:e.target.value}))}><option value="">None</option>{accounts.filter(a=>!a.parent_code&&a.account_type===account.account_type).map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label><button disabled={busy}>Create account</button></form>
+    {types.map(t=><section key={t}><h3>{t.toUpperCase()}</h3>{accounts.filter(a=>a.account_type===t).map(a=><button className="accounting-account" type="button" key={a.code} onClick={()=>{setSelected(a.code);setTab('ledger');}}><span>{a.code} · {a.name}</span><span>View ledger ›</span></button>)}</section>)}</>}
+    {tab==='new'&&<form className="accounting-form" onSubmit={post}><h3>Post journal</h3><label>Date<input type="date" required max={today()} value={draft.entry_date} onChange={e=>setDraft(d=>({...d,entry_date:e.target.value}))}/></label><label>Description<input required maxLength={300} value={draft.description} onChange={e=>setDraft(d=>({...d,description:e.target.value}))}/></label>{draft.lines.map((l,i)=><fieldset key={i}><legend>Line {i+1}</legend><label>Account<select required value={l.code} onChange={e=>changeLine(i,'code',e.target.value)}><option value="">Select account</option>{accounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label><div className="accounting-two"><label>Debit<input type="number" min="0" step=".01" value={l.debit} onChange={e=>changeLine(i,'debit',e.target.value)}/></label><label>Credit<input type="number" min="0" step=".01" value={l.credit} onChange={e=>changeLine(i,'credit',e.target.value)}/></label></div>{draft.lines.length>2&&<button type="button" onClick={()=>setDraft(d=>({...d,lines:d.lines.filter((_,n)=>n!==i)}))}>Remove line</button>}</fieldset>)}<button type="button" disabled={draft.lines.length>=100} onClick={()=>setDraft(d=>({...d,lines:[...d.lines,line()]}))}>+ Add line</button><p>Debit MVR {money(debits)} · Credit MVR {money(credits)} · {balanced?'Balanced':'Not ready to post'}</p><button disabled={!balanced||busy}>Post journal</button></form>}
+    {tab==='journals'&&<section><h3>Posted journal entries</h3>{!entries.length&&<p>No posted journals.</p>}{[...entries].reverse().map(e=><details key={e.id}><summary>{e.entry_date} · {e.description} {reversed.has(e.id)?' · Reversed':e.reversal_of?' · Reversal':''}</summary><p>Entry ID: {e.id}</p><p>Posted by: {e.posted_by} · {new Date(e.posted_at).toLocaleString('en-GB',{timeZone:'Indian/Maldives'})}</p><div className="accounting-table"><table><thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{e.lines.map((l,i)=><tr key={i}><td>{l.code} · {accountMap[l.code]?.name}</td><td>{money(cents(l.debit))}</td><td>{money(cents(l.credit))}</td></tr>)}</tbody></table></div>{!e.reversal_of&&!reversed.has(e.id)&&<button type="button" disabled={busy} onClick={()=>reverse(e)}>Reverse entry</button>}</details>)}</section>}
+    {tab==='ledger'&&<section><h3>General ledger</h3><label>Ledger account<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Choose account</option>{accounts.map(a=><option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></label>{selected&&<><p>Balance: MVR {money(Math.abs(running))} {running<0?'Cr':running>0?'Dr':''}</p><div className="accounting-table"><table><thead><tr><th>Date / description</th><th>Debit</th><th>Credit</th><th>Balance (Dr/Cr)</th></tr></thead><tbody>{ledger.map(({e,l,running:r},i)=><tr key={e.id+i}><td>{e.entry_date} · {e.description}</td><td>{money(cents(l.debit))}</td><td>{money(cents(l.credit))}</td><td>{money(Math.abs(r))} {r<0?'Cr':r>0?'Dr':''}</td></tr>)}</tbody></table></div>{!ledger.length&&<p>No posted activity in this account.</p>}</>}</section>}
+    {tab==='trial'&&<section><h3>Trial balance · all posted dates</h3><div className="accounting-table"><table><thead><tr><th>Account</th><th>Debit balance</th><th>Credit balance</th></tr></thead><tbody>{accounts.map(a=>{const t=totals[a.code]||{debit:0,credit:0};const b=t.debit-t.credit;return <tr key={a.code}><td>{a.code} · {a.name}</td><td>{money(Math.max(b,0))}</td><td>{money(Math.max(-b,0))}</td></tr>})}</tbody><tfoot><tr><th>Total</th><th>{money(Object.values(totals).reduce((n,x)=>n+Math.max(x.debit-x.credit,0),0))}</th><th>{money(Object.values(totals).reduce((n,x)=>n+Math.max(x.credit-x.debit,0),0))}</th></tr></tfoot></table></div><p>{debitTotal===creditTotal?'Balanced':'Out of balance — investigate'}. Journal activity: MVR {money(debitTotal)} debit / {money(creditTotal)} credit.</p></section>}
+    </>}
+  </section>;
+}

@@ -3,6 +3,7 @@ import './index.css';
 import HistoricalInvoiceForm from './HistoricalInvoiceForm';
 import './PartnerPackageDetails.css';
 import AccountingWorkspace from './AccountingWorkspace';
+import FinanceOverview from './FinanceOverview';
 import { buildFinancialWorkbookModel, downloadFinancialReportWorkbook, summarizeFinancialPeriod } from './financialReportXlsx';
 import PartnerInvoiceLedger from './PartnerInvoiceLedger';
 import CodSettlementManagement from './CodSettlementManagement';
@@ -244,6 +245,11 @@ const cleanImportedMessageLine = (line) =>
 const initialPackages = [];
 
 const statusClass = (status) => status.toLowerCase().replaceAll(' ', '-');
+const financeRoles = ['department_requester', 'finance_approver', 'payment_officer', 'operations_manager'];
+const roleCanUseFinance = (profile) => profile?.role === 'admin'
+  ? (profile.allowedWorkspaces || ['Admin']).includes('Admin')
+  : profile?.role === 'staff' && (profile.staffAssignments || []).some(item => financeRoles.includes(item.role));
+const financePages = ['Financial Overview','Invoices & Payments','Customer Accounts','Business Expenses','Payment Approvals','COD Collections','Financial Reports','Cash & Bank','Ledger Accounts','Rider Commissions','Finance Management','Accounts & Finance','Accounts'];
 const getStaffLandingPage = (profile) => {
   const roles = new Set((profile?.staffAssignments || []).map((assignment) => assignment.role));
   return ['department_requester', 'finance_approver', 'payment_officer'].some((role) => roles.has(role))
@@ -666,8 +672,10 @@ export default function App() {
   }, [notificationScrollRequest, page, workspace]);
   const [databaseUser, setDatabaseUser] = useState(null);
   const [databaseProfile, setDatabaseProfile] = useState(null);
-  const availableWorkspaces = databaseProfile?.allowedWorkspaces || (databaseProfile?.role === 'admin' ? ['Admin', 'Partner', 'Driver'] : databaseProfile?.role === 'staff' ? ['Staff'] : []);
-  const canShowWorkspaceSwitcher = databaseProfile?.role === 'admin'
+  const financeAllowed = roleCanUseFinance(databaseProfile);
+  const baseWorkspaces = databaseProfile?.allowedWorkspaces || (databaseProfile?.role === 'admin' ? ['Admin', 'Partner', 'Driver'] : databaseProfile?.role === 'staff' ? ['Staff'] : []);
+  const availableWorkspaces = [...new Set([...baseWorkspaces.filter(name=>name!=='Finance'), ...(financeAllowed ? ['Finance'] : [])])];
+  const canShowWorkspaceSwitcher = ['admin','staff'].includes(databaseProfile?.role)
     && databaseProfile?.workspaceSwitcherVisible !== false
     && availableWorkspaces.length > 1;
   const [accountApprovalStatus, setAccountApprovalStatus] = useState(null);
@@ -1135,10 +1143,11 @@ export default function App() {
         // On a fresh sign-in or reload, start in the account's own workspace.
         // Superadmin-linked Partner/Driver workspaces are explicit in-session switches,
         // not a saved login destination.
-        const savedWorkspaceAllowed = savedWorkspace === roleWorkspace;
+        const savedWorkspaceAllowed = savedWorkspace === roleWorkspace || (savedWorkspace === 'Finance' && roleCanUseFinance(profile));
         const restoreSavedRoute = Boolean(savedRoute?.page && savedWorkspaceAllowed);
         const keepSelectedWorkspace = activeUserIdRef.current === user.id && (
           selectedWorkspace === roleWorkspace
+          || (selectedWorkspace === 'Finance' && roleCanUseFinance(profile))
           || (additionalProfiles.isSuperadmin && selectedWorkspace === 'Partner' && additionalProfiles.partner?.approval_status === 'approved')
           || (additionalProfiles.isSuperadmin && selectedWorkspace === 'Driver' && additionalProfiles.driver?.approval_status === 'approved')
         );
@@ -1311,7 +1320,7 @@ export default function App() {
   };
 
   const switchWorkspace = async (next) => {
-    if (databaseProfile?.role === 'admin' && !availableWorkspaces.includes(next)) {
+    if (['admin','staff'].includes(databaseProfile?.role) && !availableWorkspaces.includes(next)) {
       setNotice('This account does not have access to that workspace.');
       return;
     }
@@ -1374,13 +1383,13 @@ export default function App() {
         setPackages(await loadPackages({ driverId }));
       } catch (error) { setNotice(error.message || 'Could not open the driver workspace.'); return; }
     }
-    if (databaseProfile?.role === 'admin' && next === 'Admin') {
+    if (databaseProfile?.role === 'admin' && ['Admin','Finance'].includes(next)) {
       try {
         setPackages(await loadPackages());
         applyDatabaseFinanceSnapshot(await loadFinanceRecords({ workspace: 'Admin' }));
       } catch (error) { setNotice(error.message || 'Could not load admin operations.'); }
     }
-    const nextPage = next === 'Admin' ? 'Admin Operations' : next === 'Driver' ? 'Driver Overview' : 'Overview';
+    const nextPage = next === 'Finance' ? 'Financial Overview' : next === 'Staff' ? getStaffLandingPage(databaseProfile) : next === 'Admin' ? 'Admin Operations' : next === 'Driver' ? 'Driver Overview' : 'Overview';
     setWorkspace(next);
     setNavigation({ page: nextPage, history: [] });
     persistWorkspaceRoute(next, nextPage);
@@ -1586,7 +1595,7 @@ export default function App() {
         const rows = databaseProfile?.role === 'admin' && workspace === 'Partner' && !partnerId ? [] : await loadPackages({ partnerId: partnerId || undefined, driverId: driverId || undefined });
         if (active) setPackages(rows);
         try {
-          if (workspace === 'Admin' || workspace === 'Partner') { const finance = await loadFinanceRecords({ workspace, partnerId: partnerId || undefined });
+          if (workspace === 'Admin' || workspace === 'Partner' || (workspace === 'Finance' && databaseProfile?.role === 'admin')) { const finance = await loadFinanceRecords({ workspace: workspace === 'Finance' ? 'Admin' : workspace, partnerId: partnerId || undefined });
           if (active) {
             applyDatabaseFinanceSnapshot(finance);
             window.dispatchEvent(new Event('igo-live-data-refreshed'));
@@ -2577,15 +2586,22 @@ export default function App() {
   const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
-  const hasAccountingAccess = (workspace === 'Admin' && isSuperadmin) || (workspace === 'Staff' && (databaseProfile?.staffAssignments || []).some(item => item.role === 'finance_approver' && item.department_id == null));
+  const hasAccountingAccess = (['Admin','Finance'].includes(workspace) && databaseProfile?.role === 'admin' && isSuperadmin) || (['Staff','Finance'].includes(workspace) && databaseProfile?.role === 'staff' && (databaseProfile?.staffAssignments || []).some(item => item.role === 'finance_approver' && item.department_id == null));
   const hasFinanceAccess = ['department_requester', 'finance_approver', 'payment_officer', 'operations_manager'].some((role) => staffRoles.has(role));
   const hasStaffOperationsAccess = ['operations_manager', 'operations_staff', 'customer_support', 'people_manager'].some((role) => staffRoles.has(role));
   const navItems =
-    workspace === 'Staff'
+    workspace === 'Finance'
+      ? financeAllowed ? [
+          ['Financial Overview','⌂'],
+          ...(databaseProfile?.role === 'admin' ? [
+            ['Invoices & Payments','▣'],['Customer Accounts','♙'],['Business Expenses','▤'],['Payment Approvals','✓'],['Rider Commissions','↗'],['COD Collections','▥'],['Cash & Bank','▧'],['Financial Reports','▤']
+          ] : [['Payment Approvals','✓']]),
+          ...(hasAccountingAccess ? [['Ledger Accounts','▤']] : []),
+        ] : []
+      : workspace === 'Staff'
       ? [
           ...(hasStaffOperationsAccess ? [['Staff Operations', '▣']] : []),
-          ...(hasFinanceAccess ? [['Finance Management', '♙']] : []),
-          ...(hasAccountingAccess ? [['Ledger Accounts', '▤']] : []),
+          ...(hasFinanceAccess ? [['Open Finance Workspace', '♙', 'Finance Workspace']] : []),
         ]
       : workspace === 'Driver'
       ? [
@@ -2598,10 +2614,7 @@ export default function App() {
           ['Admin Operations', '⌂'],
           ['Add Package', '+'],
           ['Packages', '▤'],
-          ['Invoices & Payments', '▣'],
-          ['COD Collections', '▥'],
-          ['Finance Management', '♙'],
-          ...(hasAccountingAccess ? [['Ledger Accounts', '▤']] : []),
+          ...(financeAllowed ? [['Open Finance Workspace','♙','Finance Workspace']] : [['Finance Management','♙']]),
           ['Approvals', '✓', 'Pending user approvals'],
           ['User Management', '♙'],
           ['Send Notifications', '✉'],
@@ -2813,7 +2826,7 @@ export default function App() {
           <div>
             <h2>iGO Delivery</h2>
             <span>
-              {workspace === 'Admin' ? 'ADMIN WORKSPACE' : workspace === 'Driver' ? (activeLinkedProfile ? 'DRIVER PROFILE' : 'DRIVER DEMO') : activeLinkedProfile ? 'PARTNER PROFILE' : 'PARTNER PORTAL'}
+              {workspace === 'Finance' ? 'FINANCE WORKSPACE' : workspace === 'Staff' ? 'STAFF WORKSPACE' : workspace === 'Admin' ? 'ADMIN WORKSPACE' : workspace === 'Driver' ? (activeLinkedProfile ? 'DRIVER PROFILE' : 'DRIVER DEMO') : activeLinkedProfile ? 'PARTNER PROFILE' : 'PARTNER PORTAL'}
             </span>
           </div>
         </div>
@@ -2837,6 +2850,7 @@ export default function App() {
             key={name}
             className={`nav-item ${page === name ? 'selected' : ''}`}
             onClick={() => {
+              if(name === 'Open Finance Workspace'){void switchWorkspace('Finance');return;}
               setPage(name);
               if (name === 'Packages') {
                 setStatusFilter('All');
@@ -2873,7 +2887,7 @@ export default function App() {
             className="dashboard-logo"
             aria-label="iGO Delivery dashboard"
             onClick={() => {
-              setPage(workspace === 'Admin' ? 'Admin Operations' : workspace === 'Staff' ? 'Staff Operations' : 'Overview');
+              setPage(workspace === 'Finance' ? 'Financial Overview' : workspace === 'Admin' ? 'Admin Operations' : workspace === 'Staff' ? 'Staff Operations' : 'Overview');
               setShowForm(false);
               setShowMobileNav(false);
               setNotice('');
@@ -2903,6 +2917,7 @@ export default function App() {
                 <button
                   key={name}
                   onClick={() => {
+                    if(name === 'Open Finance Workspace'){void switchWorkspace('Finance');return;}
                     setPage(name);
                     if (name === 'Packages') {
                       setStatusFilter('All');
@@ -3045,7 +3060,7 @@ export default function App() {
             </div>
           )}
           <div className="eyebrow">
-            {workspace === 'Admin'
+            {workspace === 'Finance' ? 'FINANCE WORKSPACE' : workspace === 'Admin'
               ? 'OPERATIONS WORKSPACE'
               : workspace === 'Staff'
               ? 'STAFF WORKSPACE'
@@ -3055,7 +3070,7 @@ export default function App() {
           </div>
           <h1>{page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
           <p className="subtitle">
-            {workspace === 'Admin'
+            {workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
               ? 'Admin workspace.'
               : workspace === 'Driver'
               ? page === 'About'
@@ -3096,7 +3111,7 @@ export default function App() {
             </section>
           )}
 
-          {databaseProfile?.role === 'admin' && workspace !== 'Admin' && !activeLinkedProfile && !partnerSetupOpen && (
+          {databaseProfile?.role === 'admin' && ['Partner','Driver'].includes(workspace) && !activeLinkedProfile && !partnerSetupOpen && (
             <div className="profile-preview-note" role="status">Set up your {workspace.toLowerCase()} workspace to use its account-specific features.</div>
           )}
 
@@ -3114,6 +3129,19 @@ export default function App() {
                 onUpdate={updatePackageRecord}
               />
             )}
+
+          {workspace === 'Finance' && financeAllowed && (
+            <SectionErrorBoundary>
+              {page === 'Financial Overview' && (databaseProfile?.role === 'admin'
+                ? <FinanceOverview key="overview" isSuperadmin={isSuperadmin} onNavigate={setPage}/>
+                : <section className="accounting-workspace"><h2>Finance tasks</h2><p>Review and submit requests according to your assigned role. Company-wide accounting is restricted to authorised finance approvers.</p><button type="button" onClick={()=>setPage('Payment Approvals')}>Open payment requests</button>{hasAccountingAccess&&<button type="button" onClick={()=>setPage('Ledger Accounts')}>Open ledger accounts</button>}</section>)}
+              {databaseProfile?.role === 'admin' && page === 'Customer Accounts' && <FinanceOverview key="customers" view="customers" isSuperadmin={isSuperadmin}/>}
+              {databaseProfile?.role === 'admin' && ['Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Financial Reports','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} initialTab={({ 'Business Expenses':'Expenses','Cash & Bank':'Settings','Financial Reports':'Day-end' })[page]||'Invoices'} focusHeading={page==='Rider Commissions'?'Driver withdrawal requests':undefined}/>}
+              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} initialTab="Invoices" focusHeading="Payment verification"/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
+              {databaseProfile?.role==='admin' && page==='COD Collections' && <><CodCollectionsDashboard packages={newestPackages} workspace="Admin"/><CodSettlementManagement workspace="Admin"/></>}
+            </SectionErrorBoundary>
+          )}
+          {workspace === 'Finance' && !financeAllowed && <p role="alert">This account does not have finance workspace access. Sign in with an authorised account.</p>}
 
           {(page === 'Finance Management' ||
             page === 'Accounts & Finance' ||
@@ -3806,7 +3834,7 @@ export default function App() {
             </>
           )}
 
-          {page === 'Invoices & Payments' && (
+          {page === 'Invoices & Payments' && ['Admin','Partner','Driver'].includes(workspace) && (
             <>
               <div className="stats-grid">
                 {workspace !== 'Admin' && <Stat
@@ -6955,11 +6983,12 @@ function ManualNotificationsManagement() {
   );
 }
 
-function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin' }) {
+function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading }) {
   const financeTabs = workspace === 'Admin'
     ? ['Invoices', 'Expenses', 'Day-end', 'Settings']
     : ['Invoices', 'Expenses', 'Reports', 'Settings'];
   const [activeFinanceTab, setActiveFinanceTab] = useState(() => {
+    if(initialTab && financeTabs.includes(initialTab))return initialTab;
     try {
       const savedTab = window.sessionStorage.getItem('igo-finance-tab');
       return financeTabs.includes(savedTab) ? savedTab : 'Invoices';
@@ -6974,7 +7003,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       // Keep the selected tab for the current render if storage is unavailable.
     }
     if (mode !== 'management') return undefined;
-    const target = {
+    const target = (activeFinanceTab===initialTab && focusHeading) || {
       Invoices: 'Invoices & collections',
       Expenses: 'Record business expense',
       'Day-end': 'Day-end report',
@@ -6987,7 +7016,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
     return () => window.clearTimeout(timer);
-  }, [activeFinanceTab, workspace, mode]);
+  }, [activeFinanceTab, workspace, mode, initialTab, focusHeading]);
   const [overviewMonth, setOverviewMonth] = useState(() => {
     const now = new Date();
     return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');

@@ -8535,7 +8535,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       {mode === 'management' && !sectionOnly && <h2>Invoices &amp; collections</h2>}
       {!liveMode && <div className="notice">Demo mode.</div>}
       {(!sectionOnly || sectionOnly==='invoices') && <section style={panel}>
-        <h3>Invoices</h3>{mode === 'management' && <>
+        <h3>Invoices</h3>{mode === 'management' && !invoiceFilter && <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 14 }}>
             <div className="invoice-cutoff-controls">
               <label>Invoice cutoff (Maldives time)
@@ -8610,8 +8610,8 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           initialFilter={invoiceFilter}
           onDueDateChanged={() => refreshDatabaseFinance(true)}
         />
-        {workspace === 'Admin' && isSuperadmin && liveMode && <HistoricalInvoiceForm onSaved={() => refreshDatabaseFinance(true)} />}
-        {workspace === 'Admin' && (
+        {!invoiceFilter && workspace === 'Admin' && isSuperadmin && liveMode && <HistoricalInvoiceForm onSaved={() => refreshDatabaseFinance(true)} />}
+        {!invoiceFilter && workspace === 'Admin' && (
           <section id="invoice-extra-charges" style={{ ...panel, marginTop: 14 }}>
             <h3>Add extra invoice charge</h3>
             <p>Bill a partner for costs iGO paid, such as a boat loading fee.</p>

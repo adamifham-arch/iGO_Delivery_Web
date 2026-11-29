@@ -35,7 +35,7 @@ const amountApplied = (p, invoice) => {
   return items.length ? items.reduce((s, a) => s + numeric(a.amount), 0) : null;
 };
 
-function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAllocations = [], credit, accountName, accountNumber }) {
+function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAllocations = [], credit, accountName, accountNumber, showCod = true }) {
   const unpaid = invoices.filter(i => !isVoid(i) && balance(i) > 0);
   const shown = kind === 'invoice' ? invoices : unpaid;
   const sum = (field) => shown.reduce((total, item) => total + numeric(field(item)), 0);
@@ -65,7 +65,7 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
           <div><span>{kind === 'invoice' ? 'Invoice No.:' : 'Statement:'}</span><strong>{single?.id || 'Outstanding balances'}</strong></div>
           <div><span>{kind === 'invoice' ? 'Issue date:' : 'Statement date:'}</span><strong>{dateLabel(single?.createdAt || nowMaldivesDate())}</strong></div>
           <div><span>Due date:</span><strong>{kind === 'invoice' ? dateLabel(single?.dueDate) : 'See each invoice'}</strong></div>
-          <div className="igo-ledger-method"><span>Payment:</span><strong>Transfer / approved COD offset</strong></div>
+          <div className="igo-ledger-method"><span>Payment:</span><strong>{showCod ? 'Transfer / approved COD offset' : 'Transfer / approved adjustment'}</strong></div>
         </div>
       </section>
       {kind === 'invoice' && single ? (
@@ -130,15 +130,15 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
               </table>
             </section>
           ))}
-          <h3 className="igo-ledger-payment-heading">CONFIRMED PAYMENTS AND COD OFFSETS</h3>
+          <h3 className="igo-ledger-payment-heading" >{showCod ? 'CONFIRMED PAYMENTS AND COD OFFSETS' : 'CONFIRMED PAYMENTS AND ADJUSTMENTS'}</h3>
           <table className="igo-ledger-payment-history">
             <thead><tr><th>VERIFIED</th><th>REFERENCE / METHOD</th><th className="igo-numeric">AMOUNT (MVR)</th></tr></thead>
             <tbody>
               {payments.filter(p => p.status === 'confirmed').map(p => (
                 <tr key={p.id}><td>{dateLabel(paymentDate(p))}</td><td>{p.reference || 'Bank transfer'}</td><td className="igo-numeric">{money(p.verifiedAmount || p.amount).replace('MVR ', '')}</td></tr>
               ))}
-              {codForPrint.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>Approved COD offset · {a.settlementId.slice(0,8)}</td><td className="igo-numeric">{money(a.amount).replace('MVR ', '')}</td></tr>)}
-              {!payments.some(p => p.status === 'confirmed') && !codForPrint.length && <tr><td colSpan="3">No confirmed payments or COD offsets recorded.</td></tr>}
+              {codForPrint.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>{showCod ? 'Approved COD offset' : 'Approved adjustment'} · {a.settlementId.slice(0,8)}</td><td className="igo-numeric">{money(a.amount).replace('MVR ', '')}</td></tr>)}
+              {!payments.some(p => p.status === 'confirmed') && !codForPrint.length && <tr><td colSpan="3">{showCod ? 'No confirmed payments or COD offsets recorded.' : 'No confirmed payments or adjustments recorded.'}</td></tr>}
             </tbody>
           </table>
         </>
@@ -172,7 +172,7 @@ function PrintModal({ doc, close }) {
   );
 }
 
-function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin, canManageDueDates, liveMode, onDueDateChanged, openPrint }) {
+function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin, canManageDueDates, liveMode, onDueDateChanged, openPrint, showCod = true }) {
   const [date, setDate] = useState(invoice.dueDate || '');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -208,11 +208,11 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
           <tbody>{(invoice.lines || []).map((line, k) => <tr key={line.id || line.packageId || k}><td>{line.kind === 'charge' ? 'Extra charge' : (line.packageId || '—')}</td><td>{line.customer || '—'}</td><td>{line.description || line.area || '—'}</td><td>{money(line.amount)}</td></tr>)}
           {!invoice.lines?.length && <tr><td colSpan="4">No item details recorded.</td></tr>}</tbody>
         </table></div>
-        <h4>Confirmed payments and COD offsets</h4>
+        <h4>{showCod ? 'Confirmed payments and COD offsets' : 'Confirmed payments and adjustments'}</h4>
         <div className="igo-ledger-scroll"><table><thead><tr><th>Date</th><th>Reference</th><th>Allocated amount</th></tr></thead><tbody>
           {associated.map(p => <tr key={p.id}><td>{dateLabel(paymentDate(p))}</td><td>{p.reference || 'Bank transfer'}</td><td>{amountApplied(p, invoice) == null ? 'Allocation not listed' : money(amountApplied(p, invoice))}</td></tr>)}
-          {codForInvoice.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>Approved COD offset · {a.settlementId.slice(0,8)}</td><td>{money(a.amount)}</td></tr>)}
-          {!associated.length && !codForInvoice.length && <tr><td colSpan="3">No confirmed payment or COD offset linked to this invoice.</td></tr>}
+          {codForInvoice.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>{showCod ? 'Approved COD offset' : 'Approved adjustment'} · {a.settlementId.slice(0,8)}</td><td>{money(a.amount)}</td></tr>)}
+          {!associated.length && !codForInvoice.length && <tr><td colSpan="3">{showCod ? 'No confirmed payment or COD offset linked to this invoice.' : 'No confirmed payment or adjustment linked to this invoice.'}</td></tr>}
         </tbody></table></div>
         {isAdmin && canManageDueDates && liveMode && <div className="igo-ledger-due-edit">
           <label>Payment due date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
@@ -225,7 +225,7 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
   );
 }
 
-export default function PartnerInvoiceLedger({ invoices = [], payments = [], codInvoiceAllocations = [], partnerCredits = {}, accountName = '', accountNumber = '', workspace = 'Admin', liveMode = false, canManageDueDates = false, onDueDateChanged }) {
+export default function PartnerInvoiceLedger({ invoices = [], payments = [], codInvoiceAllocations = [], partnerCredits = {}, accountName = '', accountNumber = '', workspace = 'Admin', liveMode = false, canManageDueDates = false, onDueDateChanged, showCod = workspace === 'Admin' }) {
   const isAdmin = workspace === 'Admin';
   const [partners, setPartners] = useState([]);
   const [selectedPartner, setSelectedPartner] = useState('all');
@@ -300,14 +300,14 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
   const exportStatement = () => {
     if (isAdmin && selectedPartner === 'all') { setLoadError('Choose a partner to download their statement.'); return; }
     setLoadError('');
-    setPrintDoc({ kind: 'statement', partnerName, invoices: filteredInvoices, payments: visiblePayments, codInvoiceAllocations: visibleCodAllocations, credit, accountName, accountNumber });
+    setPrintDoc({ kind: 'statement', partnerName, invoices: filteredInvoices, payments: visiblePayments, codInvoiceAllocations: visibleCodAllocations, credit, accountName, accountNumber, showCod });
   };
-  const exportInvoice = (invoice) => setPrintDoc({ kind: 'invoice', partnerName: invoice.partner || partnerName, invoices: [invoice], payments: visiblePayments, codInvoiceAllocations: visibleCodAllocations, credit: 0, accountName, accountNumber });
+  const exportInvoice = (invoice) => setPrintDoc({ kind: 'invoice', partnerName: invoice.partner || partnerName, invoices: [invoice], payments: visiblePayments, codInvoiceAllocations: visibleCodAllocations, credit: 0, accountName, accountNumber, showCod });
 
   return (
     <section className="igo-ledger" aria-label={isAdmin ? 'Partner invoice balances and collections' : 'Your invoice balances and statement'}>
       <header className="igo-ledger-header">
-        <div><span className="igo-ledger-overline">ACCOUNTS RECEIVABLE</span><h3>{isAdmin ? 'Partner balances' : 'Your invoice breakdown'}</h3><p>Outstanding balances reflect confirmed transfers and admin-approved COD offsets.</p></div>
+        <div><span className="igo-ledger-overline">ACCOUNTS RECEIVABLE</span><h3>{isAdmin ? 'Partner balances' : 'Your invoice breakdown'}</h3><p>{showCod ? 'Outstanding balances reflect confirmed transfers and admin-approved COD offsets.' : 'Outstanding balances reflect confirmed payments and approved adjustments.'}</p></div>
         <button type="button" className="igo-ledger-statement-button" onClick={exportStatement} disabled={isAdmin && selectedPartner === 'all'}>Outstanding statement (PDF)</button>
       </header>
       {isAdmin && (
@@ -337,11 +337,11 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
         <input type="search" aria-label="Search invoices, packages and recipients" placeholder="Search invoice / package" value={search} onChange={e => setSearch(e.target.value)} />
       </div>
       <div className="igo-ledger-invoices">
-        {listedInvoices.map(invoice => <InvoiceDetail key={invoice.id} invoice={invoice} payments={visiblePayments} codInvoiceAllocations={visibleCodAllocations} isAdmin={isAdmin} canManageDueDates={canManageDueDates} liveMode={liveMode} onDueDateChanged={onDueDateChanged} openPrint={exportInvoice} />)}
+        {listedInvoices.map(invoice => <InvoiceDetail key={invoice.id} invoice={invoice} payments={visiblePayments} codInvoiceAllocations={visibleCodAllocations} isAdmin={isAdmin} canManageDueDates={canManageDueDates} liveMode={liveMode} onDueDateChanged={onDueDateChanged} openPrint={exportInvoice} showCod={showCod} />)}
         {!listedInvoices.length && <p className="igo-ledger-empty">No invoices match this selection.</p>}
       </div>
-      <p className="igo-ledger-footnote">Payment transfers and COD offsets remain outstanding until confirmed by iGO. PDF statements open a print preview; choose “Save as PDF” in your device’s print options.</p>
-      {printDoc && <PrintModal doc={printDoc} close={() => setPrintDoc(null)} />}
+      <p className="igo-ledger-footnote">{showCod ? 'Payment transfers and COD offsets remain outstanding until confirmed by iGO.' : 'Payments and adjustments remain outstanding until confirmed by iGO.'} PDF statements open a print preview; choose “Save as PDF” in your device’s print options.</p>
+      {printDoc && <PrintModal doc={{ ...printDoc, showCod }} close={() => setPrintDoc(null)} />}
     </section>
   );
 }

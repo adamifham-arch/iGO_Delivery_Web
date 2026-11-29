@@ -1,6 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import './PartnerPackageDetails.css';
+import AccountingWorkspace from './AccountingWorkspace';
 import { buildFinancialWorkbookModel, downloadFinancialReportWorkbook, summarizeFinancialPeriod } from './financialReportXlsx';
 import PartnerInvoiceLedger from './PartnerInvoiceLedger';
 import CodSettlementManagement from './CodSettlementManagement';
@@ -1674,7 +1675,7 @@ export default function App() {
       item.related_section,
       item.target_section,
     ].find((value) => typeof value === 'string' && value.trim());
-    const pages = ['Admin Operations', 'Add Package', 'User Management', 'Approvals', 'Packages', 'Register Package', 'Finance Management', 'Invoices & Payments', 'COD Collections', 'Overview', 'Website controls', 'Profile', 'About', 'Driver Overview', 'My Deliveries', 'Staff Operations'];
+    const pages = ['Admin Operations', 'Add Package', 'User Management', 'Approvals', 'Packages', 'Register Package', 'Finance Management', 'Invoices & Payments', 'COD Collections', 'Overview', 'Website controls', 'Profile', 'About', 'Driver Overview', 'My Deliveries', 'Staff Operations', 'Ledger Accounts'];
     let destination = pages.find((page) => page.toLowerCase() === String(explicitPage || '').trim().toLowerCase());
     const notificationText = [item.type, item.category, item.entity_type, item.related_type, item.title, item.message]
       .filter(Boolean).join(' ');
@@ -2575,6 +2576,7 @@ export default function App() {
   const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
+  const hasAccountingAccess = (workspace === 'Admin' && isSuperadmin) || (workspace === 'Staff' && (databaseProfile?.staffAssignments || []).some(item => item.role === 'finance_approver' && item.department_id == null));
   const hasFinanceAccess = ['department_requester', 'finance_approver', 'payment_officer', 'operations_manager'].some((role) => staffRoles.has(role));
   const hasStaffOperationsAccess = ['operations_manager', 'operations_staff', 'customer_support', 'people_manager'].some((role) => staffRoles.has(role));
   const navItems =
@@ -2582,6 +2584,7 @@ export default function App() {
       ? [
           ...(hasStaffOperationsAccess ? [['Staff Operations', '▣']] : []),
           ...(hasFinanceAccess ? [['Finance Management', '♙']] : []),
+          ...(hasAccountingAccess ? [['Ledger Accounts', '▤']] : []),
         ]
       : workspace === 'Driver'
       ? [
@@ -2597,6 +2600,7 @@ export default function App() {
           ['Invoices & Payments', '▣'],
           ['COD Collections', '▥'],
           ['Finance Management', '♙'],
+          ...(hasAccountingAccess ? [['Ledger Accounts', '▤']] : []),
           ['Approvals', '✓', 'Pending user approvals'],
           ['User Management', '♙'],
           ['Send Notifications', '✉'],
@@ -3119,6 +3123,8 @@ export default function App() {
                 <StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance" />
               </SectionErrorBoundary>
             )}
+
+          {page === 'Ledger Accounts' && hasAccountingAccess && <SectionErrorBoundary><AccountingWorkspace /></SectionErrorBoundary>}
 
           {page === 'Approvals' && workspace === 'Admin' && (
             <ApprovalDashboard />

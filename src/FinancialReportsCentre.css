@@ -1,0 +1,38 @@
+.frc{min-width:0}
+.frc .frc-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.frc .frc-tabs button{min-height:42px;font-size:12px;line-height:1.25;text-align:left;padding:8px}
+.frc .frc-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end}
+.frc .frc-filters input,.frc .frc-filters select{box-sizing:border-box;max-width:100%;min-width:0}
+.frc .frc-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.frc .frc-kpis button{display:grid;gap:5px;text-align:left;padding:12px;overflow-wrap:anywhere}
+.frc .frc-kpis small{font-size:11px;line-height:1.3}
+.frc .frc-kpis strong{font-size:clamp(14px,2.4vw,20px);font-variant-numeric:tabular-nums}
+.frc .frc-warning{font-size:12px;line-height:1.5;border-left:3px solid #bb930d;padding:8px 10px;background:rgba(180,145,0,.07)}
+.frc .frc-print-area{display:grid;gap:12px;min-width:0}
+.frc .frc-report-section{border:1px solid #a0aca566;border-radius:8px;padding:10px;min-width:0}
+.frc .frc-report-section h3{font-size:14px;margin:0 0 6px}
+.frc .frc-report-section table{width:100%;table-layout:fixed;font-size:12px}
+.frc .frc-report-section th:first-child,.frc .frc-report-section td:first-child{width:52%;min-width:0;overflow-wrap:anywhere}
+.frc .frc-report-section td,.frc .frc-report-section th{padding:7px 4px;overflow-wrap:anywhere}
+.frc .frc-total{font-weight:700;background:rgba(127,127,127,.07)}
+.frc .frc-value{border:0!important;padding:0!important;min-height:30px;font-size:inherit;line-height:1.2;background:transparent!important;text-decoration:underline;text-underline-offset:3px;text-align:right;overflow-wrap:anywhere;max-width:100%}
+.frc .frc-sections{display:grid;gap:8px;min-width:0}
+.frc .frc-export,.frc .frc-drill-heading{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.frc .frc-compare{display:flex;align-items:center;gap:7px;font-size:12px}
+.frc .frc-compare input{width:auto}
+.frc .frc-scenario{display:grid;gap:9px;border:1px solid #a0aca566;border-radius:8px;padding:10px}
+.frc .frc-invoice-list{display:grid;gap:6px}
+.frc .frc-invoice-list>div{display:grid;gap:4px;border-bottom:1px solid #a0aca566;padding:6px 0;font-size:12px}
+.frc .frc-drill{padding:10px;border:1px solid #a0aca566;border-radius:8px}
+@media(max-width:600px){.frc .frc-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.frc .frc-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.frc .frc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.frc .frc-report-section{padding:7px}.frc .frc-report-section th,.frc .frc-report-section td{font-size:11px}.frc .frc-export button{flex:1}}
+@media print{
+ @page{size:A4;margin:14mm}
+ body.frc-printing{margin:0!important;background:#fff!important;color:#111!important;overflow:visible!important;height:auto!important}
+ body.frc-printing *{visibility:hidden!important}
+ body.frc-printing .frc-print-area,body.frc-printing .frc-print-area *{visibility:visible!important;color:#111!important;background:transparent!important}
+ body.frc-printing .frc-print-area{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;height:auto!important;display:block!important;overflow:visible!important;font:11pt Arial,sans-serif}
+ body.frc-printing .frc-report-section{break-inside:avoid;border:0;padding:8px 0}
+ body.frc-printing .frc-compare{display:none!important}
+ body.frc-printing .frc-value{color:#111!important;text-decoration:none!important}
+ body.frc-printing .frc-report-section th,body.frc-printing .frc-report-section td{border-bottom:1px solid #ccc}
+}

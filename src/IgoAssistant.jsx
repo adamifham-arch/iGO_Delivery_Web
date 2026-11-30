@@ -45,6 +45,17 @@ export default function IgoAssistant() {
   const bottomRef = useRef(null);
   const submitted = useRef(false);
   const sendMessageRef = useRef(null);
+  const scopeRef = useRef('Public');
+  const scopeVersion = useRef(0);
+  function syncWorkspace() {
+    const next=currentWorkspace();
+    if (scopeRef.current !== next) {
+      scopeRef.current=next; scopeVersion.current++;
+      setMessages(emptyMessages); setPendingPackages([]); setDraft(''); setError(''); setLastCreated([]); setPartnerPricing(null); setDraftPartnerId(null);
+    }
+    setWorkspace(next);
+    return next;
+  }
 
   // Load the superadmin setting before showing the launcher, and refresh it so
   // a change takes effect across other active workspaces/tabs without a reload.
@@ -113,6 +124,8 @@ export default function IgoAssistant() {
       if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
       const nextId = session?.user?.id || null;
       if (accountId !== nextId) {
+        scopeVersion.current++;
+        scopeRef.current = 'Public';
         setMessages(emptyMessages);
         setPendingPackages([]);
         setPartnerPricing(null);
@@ -128,12 +141,14 @@ export default function IgoAssistant() {
   }, []);
 
   useEffect(() => {
-    function sync() { setWorkspace(old => { const next = currentWorkspace(); if (old !== next) { setMessages(emptyMessages); setPendingPackages([]); setDraft(''); } return next; }); }
+    function sync() { syncWorkspace(); }
     sync();
     window.addEventListener('focus', sync);
     window.addEventListener('popstate', sync);
     window.addEventListener('storage', sync);
+    const timer = window.setInterval(sync, 500);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener('focus', sync);
       window.removeEventListener('popstate', sync);
       window.removeEventListener('storage', sync);
@@ -142,8 +157,7 @@ export default function IgoAssistant() {
 
   useEffect(() => {
     if (!open) return;
-    const next = currentWorkspace();
-    if (next !== workspace) { setMessages(emptyMessages); setPendingPackages([]); setDraft(''); setWorkspace(next); }
+    syncWorkspace();
   }, [open]);
 
   useEffect(() => {
@@ -160,10 +174,10 @@ export default function IgoAssistant() {
     setPendingPackages([]);
     setPartnerPricing(null);
     setDraftPartnerId(null);
-    const activeWorkspace = currentWorkspace();
-    const previous = activeWorkspace === workspace ? messages.slice(-6) : [];
-    if (activeWorkspace !== workspace) setMessages(emptyMessages);
-    setWorkspace(activeWorkspace);
+    const sameScope = currentWorkspace() === scopeRef.current && currentWorkspace() === workspace;
+    const activeWorkspace = syncWorkspace();
+    const version = scopeVersion.current;
+    const previous = sameScope ? messages.slice(-6) : [];
     setMessages(current => [...current, { role: 'user', content: message }]);
     setBusy(true);
     try {
@@ -180,7 +194,8 @@ export default function IgoAssistant() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Sorry, the assistant is unavailable.');
-      if (currentWorkspace() !== activeWorkspace) return;
+      const latestSession = supabase ? (await supabase.auth.getSession()).data.session : null;
+      if (scopeVersion.current !== version || currentWorkspace() !== activeWorkspace || latestSession?.user?.id !== session?.user?.id) return;
       setWorkspace(payload.workspace || 'Public');
       setMessages(current => [...current, { role: 'assistant', content: payload.reply || 'How can I help?' }]);
       if (Array.isArray(payload.packages) && payload.packages.length) {
@@ -192,7 +207,7 @@ export default function IgoAssistant() {
         setPendingPackages(payload.packages.map(p => ({ ...blank, ...p, area: payload.partnerPricing.pricingMode === 'package_size' && String(p.area).startsWith('Hulhumalé Phase') ? 'Hulhumalé' : p.area, packageSize: configuredSizes(payload.partnerPricing).includes(p.packageSize) ? p.packageSize : '', codAmount: payload.partnerPricing.codEnabled && validCod(p.codAmount) ? p.codAmount : '' })));
       }
     } catch (e) {
-      setError(e.message || 'Could not contact the assistant.');
+      if (scopeVersion.current === version && currentWorkspace() === activeWorkspace) setError(e.message || 'Could not contact the assistant.');
     } finally {
       submitted.current = false;
       setBusy(false);
@@ -211,7 +226,7 @@ export default function IgoAssistant() {
       try { allowed = await loadAiAssistantVisibility(); } catch { /* fail closed */ }
       if (!allowed) return;
       setVisible(true);
-      setWorkspace(currentWorkspace());
+      syncWorkspace();
       setOpen(true);
       if (busy || saving || submitted.current) {
         setDraft(prompt);

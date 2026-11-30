@@ -40,7 +40,7 @@ export default function FinanceOverview({view='overview',isSuperadmin=false,onNa
     <div className="stats-grid finance-metrics">
      {[['Total invoiced',money(t.billed),'All Invoices'],['Applied to invoices',money(t.paid),'Settled Invoices'],['Outstanding receivables',money(t.due),'Outstanding Invoices'],['Customer credit',money(t.credit),'Customer Credits'],['Recorded business expenses',money(data.expenses.reduce((s,i)=>s+cents(i.amount),0)),'Business Expenses'],['Historical invoices',String(data.invoices.filter(i=>i.historical_imported_at).length),'Historical Invoices']].map(([label,value,page])=><button type="button" className="stat-card finance-metric" key={label} aria-label={label+' '+value+' — view details'} onClick={()=>onNavigate(page)}><span>{label}</span><strong>{value}</strong><small>View details ›</small></button>)}
     </div>
-    <p className="notice">These are invoice and expense totals, not a bank balance or a profit figure. Journal posting and opening balances must be reconciled separately.</p>
+    <p className="notice">These are invoice and expense totals, not a bank balance or a profit figure. Automatic journals are available in Ledger Accounts. Reconcile actual funds and opening balances separately.</p>
     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{['Invoices & Payments','Customer Accounts','Business Expenses','Payment Approvals','Rider Commissions','COD Collections','Cash & Bank','Financial Reports',...(isSuperadmin?['Ledger Accounts']:[])].map(page=><button type="button" key={page} onClick={()=>onNavigate(page)}>{page}</button>)}</div>
    </>:<>
     <label>Search customer<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer name"/></label>

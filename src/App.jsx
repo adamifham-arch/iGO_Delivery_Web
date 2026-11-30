@@ -2618,7 +2618,8 @@ export default function App() {
   const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
-  const hasAccountingAccess = (['Admin','Finance'].includes(workspace) && databaseProfile?.role === 'admin' && isSuperadmin) || (['Staff','Finance'].includes(workspace) && databaseProfile?.role === 'staff' && (databaseProfile?.staffAssignments || []).some(item => item.role === 'finance_approver' && item.department_id == null));
+  const canAdministerFinance = isSuperadmin || databaseProfile?.financeAdmin === true;
+  const hasAccountingAccess = (['Admin','Finance'].includes(workspace) && databaseProfile?.role === 'admin' && canAdministerFinance) || (['Staff','Finance'].includes(workspace) && databaseProfile?.role === 'staff' && (databaseProfile?.staffAssignments || []).some(item => item.role === 'finance_approver' && item.department_id == null));
   const hasFinanceAccess = ['department_requester', 'finance_approver', 'payment_officer', 'operations_manager'].some((role) => staffRoles.has(role));
   const hasStaffOperationsAccess = ['operations_manager', 'operations_staff', 'customer_support', 'people_manager'].some((role) => staffRoles.has(role));
   const navItems =
@@ -3165,11 +3166,11 @@ export default function App() {
           {workspace === 'Finance' && financeAllowed && (
             <SectionErrorBoundary key={'finance-'+page}>
               {page === 'Financial Overview' && (databaseProfile?.role === 'admin'
-                ? <FinanceOverview key="overview" isSuperadmin={isSuperadmin} onNavigate={setPage}/>
+                ? <FinanceOverview key="overview" isSuperadmin={canAdministerFinance} onNavigate={setPage}/>
                 : <section className="accounting-workspace"><h2>Finance tasks</h2><p>Review and submit requests according to your assigned role. Company-wide accounting is restricted to authorised finance approvers.</p><button type="button" onClick={()=>setPage('Payment Approvals')}>Open payment requests</button>{hasAccountingAccess&&<button type="button" onClick={()=>setPage('Ledger Accounts')}>Open ledger accounts</button>}</section>)}
-              {databaseProfile?.role === 'admin' && ['Customer Accounts','Customer Credits'].includes(page) && <FinanceOverview key={page} view={page==='Customer Credits'?'credits':'customers'} isSuperadmin={isSuperadmin}/>}
-              {databaseProfile?.role === 'admin' && ['All Invoices','Settled Invoices','Outstanding Invoices','Historical Invoices','Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Financial Reports','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} invoiceFilter={({ 'All Invoices':'all','Settled Invoices':'settled','Outstanding Invoices':'outstanding','Historical Invoices':'historical' })[page]} sectionOnly={({ 'All Invoices':'invoices','Settled Invoices':'invoices','Outstanding Invoices':'invoices','Historical Invoices':'invoices','Invoices & Payments':'invoices','Business Expenses':'expenses','Cash & Bank':'bank','Rider Commissions':'riders','Financial Reports':'reports' })[page]}/>}
-              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={isSuperadmin} sectionOnly="approvals"/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
+              {databaseProfile?.role === 'admin' && ['Customer Accounts','Customer Credits'].includes(page) && <FinanceOverview key={page} view={page==='Customer Credits'?'credits':'customers'} isSuperadmin={canAdministerFinance}/>}
+              {databaseProfile?.role === 'admin' && ['All Invoices','Settled Invoices','Outstanding Invoices','Historical Invoices','Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Financial Reports','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} invoiceFilter={({ 'All Invoices':'all','Settled Invoices':'settled','Outstanding Invoices':'outstanding','Historical Invoices':'historical' })[page]} sectionOnly={({ 'All Invoices':'invoices','Settled Invoices':'invoices','Outstanding Invoices':'invoices','Historical Invoices':'invoices','Invoices & Payments':'invoices','Business Expenses':'expenses','Cash & Bank':'bank','Rider Commissions':'riders','Financial Reports':'reports' })[page]}/>}
+              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} sectionOnly="approvals"/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
               {databaseProfile?.role==='admin' && page==='COD Collections' && <><CodCollectionsDashboard packages={newestPackages} workspace="Admin"/><CodSettlementManagement workspace="Admin"/></>}
             </SectionErrorBoundary>
           )}
@@ -3180,7 +3181,7 @@ export default function App() {
             page === 'Accounts') &&
             (workspace === 'Admin' || workspace === 'Staff') && (
               <SectionErrorBoundary>
-                {workspace === 'Admin' && <FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} isSuperadmin={isSuperadmin} />}
+                {workspace === 'Admin' && <FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} isSuperadmin={canAdministerFinance} />}
                 <StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance" />
               </SectionErrorBoundary>
             )}

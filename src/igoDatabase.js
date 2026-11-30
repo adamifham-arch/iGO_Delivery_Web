@@ -724,8 +724,10 @@ export async function loadCurrentRole() {
   if (['admin', 'staff'].includes(data.role)) {
     const { data: access, error: accessError } = await client.rpc('get_igo_current_workspace_access');
     if (accessError && !isMissingWorkspaceAccessFunction(accessError, 'get_igo_current_workspace_access')) throw accessError;
+    const financeResult = data.role === 'admin' ? await client.rpc('is_igo_finance_admin') : {data:false};
     profile = {
       ...data,
+      financeAdmin: financeResult.data === true,
       ...(accessError ? {} : {
         allowedWorkspaces: access?.workspace_access || (data.role === 'admin' ? ['Admin', 'Partner', 'Driver'] : ['Staff']),
         workspaceSwitcherVisible: access?.workspace_switcher_visible !== false,

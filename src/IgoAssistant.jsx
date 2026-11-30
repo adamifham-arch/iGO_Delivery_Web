@@ -23,7 +23,7 @@ const blank = { customer: '', phone: '', area: '', address: '', boatName: '', bo
 function currentWorkspace() {
   try {
     const data = JSON.parse(sessionStorage.getItem('igo-navigation') || '{}');
-    return ['Partner', 'Driver', 'Admin', 'Staff'].includes(data.workspace) ? data.workspace : 'Public';
+    return ['Partner', 'Driver', 'Admin', 'Staff', 'Finance'].includes(data.workspace) ? data.workspace : 'Public';
   } catch {
     return 'Public';
   }
@@ -128,7 +128,7 @@ export default function IgoAssistant() {
   }, []);
 
   useEffect(() => {
-    function sync() { setWorkspace(currentWorkspace()); }
+    function sync() { setWorkspace(old => { const next = currentWorkspace(); if (old !== next) { setMessages(emptyMessages); setPendingPackages([]); setDraft(''); } return next; }); }
     sync();
     window.addEventListener('focus', sync);
     window.addEventListener('popstate', sync);
@@ -142,7 +142,8 @@ export default function IgoAssistant() {
 
   useEffect(() => {
     if (!open) return;
-    setWorkspace(currentWorkspace());
+    const next = currentWorkspace();
+    if (next !== workspace) { setMessages(emptyMessages); setPendingPackages([]); setDraft(''); setWorkspace(next); }
   }, [open]);
 
   useEffect(() => {
@@ -159,7 +160,10 @@ export default function IgoAssistant() {
     setPendingPackages([]);
     setPartnerPricing(null);
     setDraftPartnerId(null);
-    const previous = messages.slice(-6);
+    const activeWorkspace = currentWorkspace();
+    const previous = activeWorkspace === workspace ? messages.slice(-6) : [];
+    if (activeWorkspace !== workspace) setMessages(emptyMessages);
+    setWorkspace(activeWorkspace);
     setMessages(current => [...current, { role: 'user', content: message }]);
     setBusy(true);
     try {
@@ -172,10 +176,11 @@ export default function IgoAssistant() {
           'Content-Type': 'application/json',
           ...(session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {}),
         },
-        body: JSON.stringify({ message, workspace: currentWorkspace(), history: previous }),
+        body: JSON.stringify({ message, workspace: activeWorkspace, history: previous }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Sorry, the assistant is unavailable.');
+      if (currentWorkspace() !== activeWorkspace) return;
       setWorkspace(payload.workspace || 'Public');
       setMessages(current => [...current, { role: 'assistant', content: payload.reply || 'How can I help?' }]);
       if (Array.isArray(payload.packages) && payload.packages.length) {

@@ -36,3 +36,23 @@
  body.frc-printing .frc-value{color:#111!important;text-decoration:none!important}
  body.frc-printing .frc-report-section th,body.frc-printing .frc-report-section td{border-bottom:1px solid #ccc}
 }
+
+#frc-print-root{display:none}
+@media print{
+ body:has(#frc-print-root)>*:not(#frc-print-root){display:none!important}
+ body:has(#frc-print-root){background:#fff!important;overflow:visible!important;height:auto!important;color:#111!important}
+ #frc-print-root{display:block!important;position:static!important;color:#111!important;background:#fff!important;font:10pt Arial,sans-serif}
+ #frc-print-root h2{font-size:16pt;margin:0 0 8px}
+ #frc-print-root h3{font-size:12pt;margin:12px 0 5px;break-after:avoid}
+ #frc-print-root p{margin:5px 0;line-height:1.4}
+ #frc-print-root table{width:100%;border-collapse:collapse;table-layout:fixed}
+ #frc-print-root th,#frc-print-root td{padding:7px 5px;border-bottom:1px solid #ccc;text-align:right;overflow-wrap:anywhere}
+ #frc-print-root th:first-child,#frc-print-root td:first-child{text-align:left;width:55%}
+ #frc-print-root thead{display:table-header-group}
+ #frc-print-root tr{break-inside:avoid}
+ #frc-print-root .frc-total{font-weight:bold}
+ #frc-print-root .frc-scenario{padding:8px 0}
+ #frc-print-root .frc-scenario label{display:block}
+ #frc-print-root .frc-invoice-list>div{margin:5px 0}
+ #frc-print-root .frc-invoice-list small{display:block}
+}

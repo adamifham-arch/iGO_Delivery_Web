@@ -14,7 +14,7 @@ async function rows(table,select,order='id'){
 }
 const amountRow=(label,amount,ids=[],codes=null,total=false)=>({label,amount,ids,codes,total});
 const sec=(title,rows)=>({title,rows});
-const csvCell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
+const csvCell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,"'$&")).replaceAll('"','""')+'"';
 function downloadCSV(name,data){
  const content='\uFEFF'+data.map(row=>row.map(csvCell).join(',')).join('\r\n');
  const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8;'}));
@@ -63,14 +63,37 @@ export default function FinancialReportsCentre({canAccessLedger,isAdmin,operatio
  const profitSections=Object.values(profit).sort((a,b)=>b.revenue-a.revenue).map(r=>sec(r.name,[amountRow('Posted revenue',r.revenue,r.ids),amountRow('Identifiable direct costs',r.cost,r.ids),amountRow('Recorded contribution (before overhead)',r.revenue-r.cost,r.ids,null,true)]));
  return {due:allDue,receivables:[sec('Outstanding by due date',Object.entries(buckets).map(([k,v])=>amountRow(k,v)).concat(amountRow('Total outstanding',allDue.reduce((n,i)=>n+cents(i.subtotal)-cents(i.paid_amount),0),[],null,true)))],profitability:profitSections,expenses:[sec('Posted costs by category',Object.entries(expensesBy).map(([k,v])=>amountRow(k,v.amount,v.ids)).concat(amountRow('Total posted expenses',computed.metrics.cost,[],null,true)))]};
  },[data,computed,from,to,names]);
- const sections=computed?(computed.reports[tab]||operational[tab]||[]):[];
- const compareSections=previous?.reports[tab];
+ const scenarios=computed?{
+  budget:[sec('Budget comparison',[amountRow('Actual revenue',computed.metrics.revenue),amountRow('Actual expenses',computed.metrics.cost),...(budgetRevenue!==''&&budgetCost!==''?[amountRow('Planned revenue',cents(budgetRevenue)),amountRow('Planned expenses',cents(budgetCost)),amountRow('Revenue variance',computed.metrics.revenue-cents(budgetRevenue)),amountRow('Expense variance',cents(budgetCost)-computed.metrics.cost)]:[])])],
+  forecast:[sec('Cash flow scenario',[amountRow('Starting company funds',computed.metrics.cashClosing),...(futureIn!==''&&futureOut!==''?[amountRow('Expected receipts',cents(futureIn)),amountRow('Expected payments',cents(futureOut)),amountRow('Projected closing funds',computed.metrics.cashClosing+cents(futureIn)-cents(futureOut),[],null,true)]:[])])],
+  reconciliation:[...computed.reports.reconciliation,...(bank!==''?[sec('Statement comparison (manual input)',[amountRow('Statement ending balance',cents(bank)),amountRow('BAIRUHA bank ledger',computed.metrics.bank),amountRow('Difference',cents(bank)-computed.metrics.bank,[],null,true)])]:[])]
+ }: {};
+ const rawSections=computed?(scenarios[tab]||computed.reports[tab]||operational[tab]||[]):[];
+ const sections=rawSections.map(s=>{
+   const prior=previous?.reports[tab]?.find(x=>x.title===s.title);
+   if(!compare||!prior)return s;
+   const extra=prior.rows.filter(r=>!s.rows.some(x=>x.label===r.label)).map(r=>({...r,amount:0,ids:[]}));
+   return {...s,rows:[...s.rows.filter(r=>!r.total),...extra.filter(r=>!r.total),...s.rows.filter(r=>r.total)]};
+ });
+ const compareSections=compare?previous?.reports[tab]:null;
  const showDetails=r=>{setDetail(r);setDetailPage(1)};
  const details=detail&&data?data.journals.filter(j=>detail.ids.includes(j.id)).sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||String(b.posted_at).localeCompare(String(a.posted_at))):[];
  const reportTitle=tabs.find(t=>t[0]===tab)?.[1]||'Operational reports';
  const reportDate=['receivables'].includes(tab)?'Current snapshot '+day():['balance','reconciliation','payables'].includes(tab)?'As of '+to:from+' to '+to;
- const exportReport=()=>downloadCSV('iGO-'+tab+'-'+to,[['iGO Delivery · '+reportTitle],['Period',reportDate],['Provisional management report; historical receipt dates and opening balances unverified'],['Section','Item','MVR',...(compareSections?['Previous period MVR']:[])],...sections.flatMap(s=>s.rows.map(r=>[s.title,r.label,(r.amount/100).toFixed(2),...(compareSections?[((compareSections.find(x=>x.title===s.title)?.rows.find(x=>x.label===r.label)?.amount||0)/100).toFixed(2)]:[])])),...(tab==='receivables'?(operational.due||[]).map(i=>['Outstanding invoice',i.invoice_number+' · '+(names[i.partner_id]||''),((cents(i.subtotal)-cents(i.paid_amount))/100).toFixed(2)]):[])]);
- const print=()=>{document.body.classList.add('frc-printing');window.addEventListener('afterprint',()=>document.body.classList.remove('frc-printing'),{once:true});window.print();document.body.classList.remove('frc-printing')};
+ const exportReport=()=>downloadCSV('iGO-'+tab+'-'+to,[['iGO Delivery · '+reportTitle],['Period',reportDate],['Provisional management report; historical receipt dates and opening balances unverified'],['Section','Item','MVR',...(compareSections?['Previous period MVR']:[])],...sections.flatMap(s=>s.rows.map(r=>[s.title,r.label,r.amount/100,...(compareSections?[(compareSections.find(x=>x.title===s.title)?.rows.find(x=>x.label===r.label)?.amount||0)/100]:[])])),...(tab==='receivables'?(operational.due||[]).map(i=>['Outstanding invoice',i.invoice_number+' · '+(names[i.partner_id]||''),(cents(i.subtotal)-cents(i.paid_amount))/100]):[])]);
+ const print=()=>{
+  const source=document.querySelector('.frc-print-area');
+  if(!source)return;
+  const root=document.createElement('div');root.id='frc-print-root';
+  const copy=source.cloneNode(true);copy.querySelectorAll('input,select,button').forEach(el=>{
+    if(el.tagName==='BUTTON'){const text=document.createTextNode(el.textContent.replace(' ›',''));el.replaceWith(text)}
+    else if(el.closest('.frc-compare'))el.closest('.frc-compare').remove();
+    else {const value=document.createElement('span');value.textContent=el.value||'Not entered';el.replaceWith(value)}
+  });
+  root.appendChild(copy);document.body.appendChild(root);
+  const clean=()=>root.remove();window.addEventListener('afterprint',clean,{once:true});
+  try{window.print()}finally{clean()}
+ };
  return <section className="accounting-workspace frc">
  <header><h2>Financial Reports Centre</h2><p>Ledger statements and existing operational reports</p></header>
  <nav className="frc-tabs" aria-label="Financial report types">{(canAccessLedger?tabs.filter(([id])=>isAdmin||!['receivables','profitability','expenses'].includes(id)):[]).concat(isAdmin?[['operations','Operational reports']]:[]).map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
@@ -81,7 +104,7 @@ export default function FinancialReportsCentre({canAccessLedger,isAdmin,operatio
  {computed&&<><div className="frc-kpis">{[['Company funds',computed.metrics.cashClosing,'cashflow'],['Bank ledger',computed.metrics.bank,'reconciliation'],['Revenue',computed.metrics.revenue,'income'],['Provisional profit',computed.metrics.profit,'income']].map(([label,value,target])=><button type="button" key={label} onClick={()=>setTab(target)}><small>{label}</small><strong>MVR {money(value)}</strong></button>)}</div>
  <p className="frc-warning">Provisional management accounts. Historical receipts use their posting date, not their unverified receipt date; earlier daily balances may be misleading. Opening capital, historical commissions, taxes and any missing expenses must be confirmed. COD held for partners is excluded from company cash flow.</p>
  <div className="frc-print-area">
- <header><h2>{reportTitle}</h2><p>iGO Delivery · BAIRUHA Investments · MVR · {reportDate}</p><p>Provisional · posted ledger records, not audited statements.</p></header>
+ <header><h2>{reportTitle}</h2><p>iGO Delivery · BAIRUHA Investments · MVR · {reportDate}</p><p>Provisional · posted ledger records, not audited statements. Historical receipt dates and opening balances require confirmation.</p></header>
  {['balance','income','cashflow','equity','reconciliation','payables'].includes(tab)&&<label className="frc-compare"><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> Compare with preceding equal-length period</label>}
  {tab==='cashflow'&&<p>Cash movements include the temporary funds reconciliation account. Internal transfers between company cash accounts are excluded. Mixed or uncertain cash movements appear as unclassified.</p>}
  {tab==='balance'&&<p>Includes hidden accounts with balances. Cumulative profit not yet closed is included in equity; account classifications follow the chart of accounts.</p>}

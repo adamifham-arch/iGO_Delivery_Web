@@ -4340,6 +4340,7 @@ function PartnerDeliveryPricingManagement() {
 
   return (
     <section id="partner-delivery-pricing" className="card" style={{ padding: 20, display: 'grid', gap: 16 }}>
+      <style>{`.partner-route-pricing-mobile{display:none}.partner-route-pricing-scroll{overflow-x:auto}.partner-route-origin-card{border:1px solid var(--border,#d8dee8);border-radius:10px;padding:10px}.partner-route-destination-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.partner-route-destination-grid label{font-size:12px}.partner-route-destination-grid input{width:100%;min-width:0}@media(max-width:600px){.partner-route-pricing-desktop{display:none}.partner-route-pricing-mobile{display:grid;gap:8px}.partner-route-destination-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}`}</style>
       <div>
         <p className="eyebrow">CUSTOMER BILLING</p>
         <h2 style={{ margin: '4px 0 6px' }}>Partner delivery rates &amp; COD permissions</h2>
@@ -4368,7 +4369,25 @@ function PartnerDeliveryPricingManagement() {
             {draft.pricingMode === 'agreed_flat' && <label>Agreed amount (MVR)
               <input type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.agreedDeliveryFee} onChange={(event) => updateDraft(partner.id, { agreedDeliveryFee: event.target.value })} placeholder="e.g. 25" />
             </label>}
-            {draft.pricingMode === 'route_matrix' && <div style={{ gridColumn: '1 / -1', overflowX: 'auto' }}><strong>Custom location prices (MVR) · From → To</strong><table className="data-table" style={{ marginTop: 8, minWidth: 560 }}><thead><tr><th>From / to</th>{ROUTE_PRICING_AREAS.map((to) => <th key={to}>{to}</th>)}</tr></thead><tbody>{ROUTE_PRICING_AREAS.map((from) => <tr key={from}><th>{from}</th>{ROUTE_PRICING_AREAS.map((to) => <td key={to}><input aria-label={`${from} to ${to} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.routePricingRates?.[from]?.[to] || ''} onChange={(event) => updateDraft(partner.id, { routePricingRates: { ...draft.routePricingRates, [from]: { ...draft.routePricingRates?.[from], [to]: event.target.value } } })} /></td>)}</tr>)}</tbody></table></div>}
+            {draft.pricingMode === 'route_matrix' && <div className="partner-route-pricing" style={{ gridColumn: '1 / -1' }}>
+              <strong>Custom location prices (MVR) · From → To</strong>
+              <div className="partner-route-pricing-scroll partner-route-pricing-desktop">
+                <table className="data-table" style={{ marginTop: 8, minWidth: 560 }}>
+                  <thead><tr><th>From / to</th>{ROUTE_PRICING_AREAS.map((to) => <th key={to}>{to}</th>)}</tr></thead>
+                  <tbody>{ROUTE_PRICING_AREAS.map((from) => <tr key={from}><th>{from}</th>{ROUTE_PRICING_AREAS.map((to) => <td key={to}><input aria-label={`${from} to ${to} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.routePricingRates?.[from]?.[to] || ''} onChange={(event) => updateDraft(partner.id, { routePricingRates: { ...draft.routePricingRates, [from]: { ...draft.routePricingRates?.[from], [to]: event.target.value } } })} /></td>)}</tr>)}</tbody>
+                </table>
+              </div>
+              <div className="partner-route-pricing-mobile">
+                {ROUTE_PRICING_AREAS.map((from) => <section className="partner-route-origin-card" key={from}>
+                  <strong>From {from}</strong>
+                  <div className="partner-route-destination-grid">
+                    {ROUTE_PRICING_AREAS.map((to) => <label key={to}>{to}
+                      <input aria-label={`${from} to ${to} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.routePricingRates?.[from]?.[to] || ''} onChange={(event) => updateDraft(partner.id, { routePricingRates: { ...draft.routePricingRates, [from]: { ...draft.routePricingRates?.[from], [to]: event.target.value } } })} />
+                    </label>)}
+                  </div>
+                </section>)}
+              </div>
+            </div>}
             {draft.pricingMode === 'package_size' && (
               <div className="partner-size-rate-grid" style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 10 }}>
                 {Object.entries(packageSizeLabels).map(([size, label]) => (

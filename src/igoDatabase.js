@@ -50,6 +50,7 @@ export function packageFromDb(row) {
     trackingReference: row.partner_tracking_reference || '',
     address: row.address,
     area: row.area,
+    routeFrom: row.route_from_area || '',
     boatName: row.boat_name || '',
     boatLocation: row.boat_location || '',
     departureTime: row.departure_time || '',
@@ -87,6 +88,7 @@ export function packageToDb(entry) {
     trackingReference: 'partner_tracking_reference',
     address: 'address',
     area: 'area',
+    routeFrom: 'route_from_area',
     boatName: 'boat_name',
     boatLocation: 'boat_location',
     departureTime: 'departure_time',
@@ -633,10 +635,10 @@ export async function savePaymentAccount({ id, bankName = '', accountName, accou
 }
 
 export async function loadPartnerDeliveryPricing(partnerId) {
-  if (!partnerId) return { pricingMode: 'route', agreedDeliveryFee: null, packageSizeRates: {}, codEnabled: false };
+  if (!partnerId) return { pricingMode: 'route', agreedDeliveryFee: null, packageSizeRates: {}, routePricingRates: {}, codEnabled: false };
   const { data, error } = await requireClient()
     .from('partners')
-    .select('delivery_pricing_mode,agreed_delivery_fee,package_size_rates,cod_enabled')
+    .select('delivery_pricing_mode,agreed_delivery_fee,package_size_rates,route_pricing_rates,cod_enabled')
     .eq('id', partnerId)
     .maybeSingle();
   if (error) {
@@ -653,6 +655,7 @@ export async function loadPartnerDeliveryPricing(partnerId) {
     pricingMode: data?.delivery_pricing_mode || 'route',
     agreedDeliveryFee: data?.agreed_delivery_fee == null ? null : Number(data.agreed_delivery_fee),
     packageSizeRates: data?.package_size_rates || {},
+    routePricingRates: data?.route_pricing_rates || {},
     codEnabled: data?.cod_enabled === true,
   };
 }
@@ -660,7 +663,7 @@ export async function loadPartnerDeliveryPricing(partnerId) {
 export async function loadPartnerDeliveryPricingSettings() {
   const { data, error } = await requireClient()
     .from('partners')
-    .select('id,name,delivery_pricing_mode,agreed_delivery_fee,package_size_rates,cod_enabled')
+    .select('id,name,delivery_pricing_mode,agreed_delivery_fee,package_size_rates,route_pricing_rates,cod_enabled')
     .order('name', { ascending: true });
   if (error) throw error;
   return (data || []).map((row) => ({
@@ -669,6 +672,7 @@ export async function loadPartnerDeliveryPricingSettings() {
     pricingMode: row.delivery_pricing_mode || 'route',
     agreedDeliveryFee: row.agreed_delivery_fee == null ? null : Number(row.agreed_delivery_fee),
     packageSizeRates: row.package_size_rates || {},
+    routePricingRates: row.route_pricing_rates || {},
     codEnabled: row.cod_enabled === true,
   }));
 }
@@ -681,6 +685,15 @@ export async function savePartnerDeliveryPricing({ partnerId, pricingMode, agree
   });
   if (error) throw error;
   if (data !== true) throw new Error('The customer delivery rate was not saved.');
+}
+
+export async function savePartnerRouteMatrixRates({ partnerId, routePricingRates }) {
+  const { data, error } = await requireClient().rpc('save_partner_route_matrix_rates', {
+    p_partner_id: partnerId,
+    p_route_pricing_rates: routePricingRates,
+  });
+  if (error) throw error;
+  if (data !== true) throw new Error('The route prices were not saved.');
 }
 
 export async function savePartnerPackageSizeRates({ partnerId, packageSizeRates }) {

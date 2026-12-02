@@ -5946,7 +5946,7 @@ function DriverWorkflowDashboard({
                   </span>
                 </div>}
                 {p.status === 'Pending' ? <p className="driver-next-step" style={{ margin: '0 0 14px', padding: '10px 12px', borderRadius: 10, background: '#fff7d6', color: '#664f00', fontWeight: 700 }}><strong>Next step:</strong> Go to {p.partnerName || p.partner || 'the partner'} to collect this package.</p> : ['Picked Up', 'Out for Delivery'].includes(p.status) ? <p className="driver-next-step" style={{ margin: '0 0 14px', padding: '10px 12px', borderRadius: 10, background: '#eaf6ef', color: '#155b43', fontWeight: 700 }}><strong>Next step:</strong> Deliver to {p.area === 'Boat' ? p.boatName || p.address || 'the boat' : p.address || p.area || 'the customer address'}.</p> : null}
-                {!useCompactRouteList && typeof p.notes === 'string' && p.notes.trim() && (
+                {typeof p.notes === 'string' && p.notes.trim() && (
                   <section
                     className="driver-partner-instructions"
                     aria-label="Partner delivery instructions"
@@ -5959,9 +5959,7 @@ function DriverWorkflowDashboard({
                       color: '#584716',
                     }}
                   >
-                    <strong style={{ display: 'block', marginBottom: 5 }}>
-                      Partner delivery instructions
-                    </strong>
+                    <strong style={{ display: 'block', marginBottom: 5 }}>Delivery instructions</strong>
                     <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{p.notes.trim()}</p>
                   </section>
                 )}

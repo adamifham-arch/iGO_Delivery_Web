@@ -5926,6 +5926,7 @@ function DriverWorkflowDashboard({
                     <span className="driver-collected-destination">
                       {p.area === 'Boat' ? p.boatName || p.address || 'Boat destination' : p.address || p.area || 'Destination not recorded'}
                     </span>
+                    {p.item && <span className="driver-collected-item"><strong>Package:</strong> {p.item}</span>}
                     <span className="driver-collected-meta">
                       <span>{p.partnerName || p.partner || 'Partner'}</span>
                       <span className={'driver-collected-status status-' + statusClass(p.status)}>{p.status}</span>
@@ -5990,6 +5991,7 @@ function DriverWorkflowDashboard({
                         ? p.boatName || p.address || 'Boat address not recorded'
                         : p.address || p.area || 'Customer address not recorded'}
                     </span>
+                    {!useCompactRouteList && p.item && <span><strong>Package:</strong> {p.item}</span>}
                     <div className="driver-stop-actions">
                       {p.phone && <a href={'tel:' + p.phone}>Call customer</a>}
                       {(p.address || p.area || p.boatName) && (

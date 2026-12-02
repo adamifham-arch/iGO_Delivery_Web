@@ -3,7 +3,7 @@ const corsHeaders = (origin: string) => {
     || /^http:\/\/localhost:\d+$/.test(origin);
   return {
     "Access-Control-Allow-Origin": allowed ? origin : "https://igomv.com",
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };

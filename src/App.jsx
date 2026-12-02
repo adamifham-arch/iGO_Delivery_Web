@@ -3580,7 +3580,7 @@ export default function App() {
                             <span className="muted">{partnerDeliveryPricing.pricingMode === 'route_matrix' ? `${entry.routeFrom || 'Choose origin'} → ${entry.area || 'Choose destination'}` : (entry.area || 'Confirm delivery area')}</span>
                             {entry.notes && <span className="muted">· Instructions: {entry.notes}</span>}
                           </div>
-                          {(!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim()) && <small role="status" style={{color:'#952d20'}}>Check missing customer details or delivery area below.</small>}
+                          {(!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim() || (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom)))) && <small role="status" style={{color:'#952d20'}}>Check customer details, delivery area, and route origin below.</small>}
                           {partnerDeliveryPricing.pricingMode === 'package_size' && <label style={{display:'grid',gap:4}}>Package size *
                             <select value={entry.packageSize || ''} onChange={event=>updateQueuedPackage(entry.queueId,'packageSize',event.target.value)}>
                               <option value="">Select package size</option>
@@ -3591,7 +3591,7 @@ export default function App() {
                             <label style={{display:'flex',alignItems:'center',gap:8,flexDirection:'row',justifyContent:'flex-start'}}><input style={{width:18,height:18,minHeight:0,margin:0,flex:'0 0 auto'}} type="checkbox" checked={Boolean(entry.codRequested)} onChange={event=>updateQueuedPackage(entry.queueId,'codRequested',event.target.checked)}/>Cash on delivery</label>
                             {entry.codRequested&&<label>COD amount (MVR) *<input type="number" min="0.01" max="999999" step="0.01" inputMode="decimal" value={entry.codAmount || ''} onChange={event=>updateQueuedPackage(entry.queueId,'codAmount',event.target.value)} /></label>}
                           </div>}
-                          <details className="message-queue-edit" open={!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim()}>
+                          <details className="message-queue-edit" open={!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim() || (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom)))}>
                             <summary>Edit package details</summary>
                             <div className="message-queue-fields" style={{gap:12}}>
                               <label>Customer name *<input value={entry.customer} onChange={event=>updateQueuedPackage(entry.queueId,'customer',event.target.value)} required /></label>

@@ -4344,7 +4344,7 @@ function PartnerDeliveryPricingManagement() {
         <p className="eyebrow">CUSTOMER BILLING</p>
         <h2 style={{ margin: '4px 0 6px' }}>Partner delivery rates &amp; COD permissions</h2>
         <p style={{ margin: 0, color: '#748094' }}>
-          Choose location pricing, one agreed rate, package sizes, or directional route prices.
+          Choose standard destination fees, custom From → To location prices, one agreed rate, or package-size rates.
         </p>
       </div>
       {partners.length > 1 && <label>Find partner
@@ -4359,16 +4359,16 @@ function PartnerDeliveryPricingManagement() {
             <strong>{partner.name}</strong>
             <label>Rate type
               <select value={draft.pricingMode} onChange={(event) => updateDraft(partner.id, { pricingMode: event.target.value })}>
-                <option value="route">By delivery location</option>
+                <option value="route">By delivery location · standard fees</option>
                 <option value="agreed_flat">Agreed amount per delivery</option>
                 <option value="package_size">By package size</option>
-                <option value="route_matrix">Directional route prices</option>
+                <option value="route_matrix">By delivery location · custom From → To prices</option>
               </select>
             </label>
             {draft.pricingMode === 'agreed_flat' && <label>Agreed amount (MVR)
               <input type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.agreedDeliveryFee} onChange={(event) => updateDraft(partner.id, { agreedDeliveryFee: event.target.value })} placeholder="e.g. 25" />
             </label>}
-            {draft.pricingMode === 'route_matrix' && <div style={{ gridColumn: '1 / -1', overflowX: 'auto' }}><strong>Route prices (MVR)</strong><table className="data-table" style={{ marginTop: 8, minWidth: 560 }}><thead><tr><th>From / to</th>{ROUTE_PRICING_AREAS.map((to) => <th key={to}>{to}</th>)}</tr></thead><tbody>{ROUTE_PRICING_AREAS.map((from) => <tr key={from}><th>{from}</th>{ROUTE_PRICING_AREAS.map((to) => <td key={to}><input aria-label={`${from} to ${to} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.routePricingRates?.[from]?.[to] || ''} onChange={(event) => updateDraft(partner.id, { routePricingRates: { ...draft.routePricingRates, [from]: { ...draft.routePricingRates?.[from], [to]: event.target.value } } })} /></td>)}</tr>)}</tbody></table></div>}
+            {draft.pricingMode === 'route_matrix' && <div style={{ gridColumn: '1 / -1', overflowX: 'auto' }}><strong>Custom location prices (MVR) · From → To</strong><table className="data-table" style={{ marginTop: 8, minWidth: 560 }}><thead><tr><th>From / to</th>{ROUTE_PRICING_AREAS.map((to) => <th key={to}>{to}</th>)}</tr></thead><tbody>{ROUTE_PRICING_AREAS.map((from) => <tr key={from}><th>{from}</th>{ROUTE_PRICING_AREAS.map((to) => <td key={to}><input aria-label={`${from} to ${to} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.routePricingRates?.[from]?.[to] || ''} onChange={(event) => updateDraft(partner.id, { routePricingRates: { ...draft.routePricingRates, [from]: { ...draft.routePricingRates?.[from], [to]: event.target.value } } })} /></td>)}</tr>)}</tbody></table></div>}
             {draft.pricingMode === 'package_size' && (
               <div className="partner-size-rate-grid" style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 10 }}>
                 {Object.entries(packageSizeLabels).map(([size, label]) => (

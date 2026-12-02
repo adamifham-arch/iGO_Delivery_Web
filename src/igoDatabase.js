@@ -65,6 +65,7 @@ export function packageFromDb(row) {
     codReceivedByIgoBy: row.cod_received_by_igo_by || null,
     packageSize: row.package_size || '',
     notes: row.notes || '',
+    publicTrackingToken: row.public_tracking_token || '',
     status: statusFromDb(row.status),
     driverId: row.assigned_driver_id,
     assignedDriverId: row.assigned_driver_id,

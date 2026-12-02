@@ -644,7 +644,7 @@ async function preparePartnerProfileImage(file, maxBytes = 256 * 1024) {
   }
 }
 
-export default function App() {
+function MainApp() {
   const customerNameInputRef = useRef(null);
   const customerPhoneInputRef = useRef(null);
   const customerMessageInputRef = useRef(null);
@@ -5260,6 +5260,30 @@ function Stat({
     <div className="stat-card">{content}</div>
   );
 }
+function TrackingLinkActions({ token, phone }) {
+  const [feedback, setFeedback] = useState('');
+  const link = 'https://igomv.com/?track=' + encodeURIComponent(token);
+  const customerNumber = String(phone || '').replace(/\D/g, '');
+  const whatsappNumber = customerNumber.length === 7 ? '960' + customerNumber : customerNumber.replace(/^\+/, '');
+  const whatsappText = encodeURIComponent('Track your package: ' + link);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setFeedback('Link copied');
+      window.setTimeout(() => setFeedback(''), 2200);
+    } catch {
+      setFeedback('Copy unavailable');
+      window.setTimeout(() => setFeedback(''), 2500);
+    }
+  };
+  return <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+    <button type="button" className="secondary-btn" style={{ padding: '7px 10px', fontSize: 12 }} onClick={copyLink}>
+      {feedback || 'Copy tracking link'}
+    </button>
+    {whatsappNumber && <a className="secondary-btn" style={{ padding: '7px 10px', fontSize: 12 }} target="_blank" rel="noreferrer" href={'https://wa.me/' + whatsappNumber + '?text=' + whatsappText}>WhatsApp</a>}
+  </div>;
+}
+
 function PartnerPackageDetails({ packages, showCod = false }) {
   if (!packages.length) return <p className="empty">No packages found.</p>;
   return (
@@ -5291,6 +5315,7 @@ function PartnerPackageDetails({ packages, showCod = false }) {
                 <div><dt>Departure time</dt><dd>{p.departureTime || 'Not provided'}</dd></div>
               </>}
               {p.item && <div className="partner-package-wide"><dt>Package description</dt><dd>{p.item}</dd></div>}
+              {p.publicTrackingToken && <div className="partner-package-wide"><dt>Customer tracking link</dt><dd><TrackingLinkActions token={p.publicTrackingToken} phone={p.phone} /></dd></div>}
               {p.landmark && <div className="partner-package-wide"><dt>Landmark</dt><dd>{p.landmark}</dd></div>}
               {p.notes && <div className="partner-package-wide"><dt>Delivery instructions</dt><dd>{p.notes}</dd></div>}
               {showCod && Number(p.codAmount) > 0 && <div className="partner-package-wide"><dt>Cash on delivery</dt><dd>MVR {Number(p.codAmount).toFixed(2)} · {p.codCollectedAt ? 'Cash collected' : 'Awaiting collection'}</dd></div>}
@@ -9074,3 +9099,71 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     </section>
   );
 }
+
+function PublicPackageTracking({ token }) {
+  const [tracking, setTracking] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    supabase.functions.invoke('public-package-tracking', { body: { token } })
+      .then(({ data, error: invokeError }) => {
+        if (!active) return;
+        if (invokeError || data?.error) throw new Error(data?.error || 'This tracking link could not be opened.');
+        setTracking(data);
+        setError('');
+      })
+      .catch(async (invokeError) => {
+        if (!active) return;
+        let message = invokeError?.message || 'This tracking link could not be opened.';
+        try {
+          const body = await invokeError?.context?.json?.();
+          if (body?.error) message = body.error;
+        } catch {}
+        setError(message);
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [token]);
+  const labels = {
+    awaiting_collection: 'Awaiting pickup',
+    picked_up: 'Picked up',
+    out_for_delivery: 'Out for delivery',
+    delivered: 'Delivered',
+    failed_delivery: 'Delivery attempt failed',
+    returned_to_godown: 'Returned to sender',
+    cancelled: 'Cancelled',
+  };
+  const statusText = labels[tracking?.status] || 'Status updated';
+  const updatedText = tracking?.updatedAt
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(tracking.updatedAt))
+    : '';
+  return <main className="public-tracking-page" style={{ minHeight: '100vh', display: 'grid', placeItems: 'start center', padding: '32px 16px', background: 'var(--page-bg, #f4f6f8)' }}>
+    <section className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 12 }}>
+      <img src="/igo-logo.jpg" alt="iGO Delivery" width="64" height="48" style={{ objectFit: 'contain' }} />
+      <p className="eyebrow" style={{ margin: 0 }}>PACKAGE TRACKING</p>
+      <h1 style={{ margin: 0, fontSize: 24 }}>Track your package</h1>
+      {loading ? <p className="muted">Loading latest status…</p> : error ? <p role="alert" className="notice">{error}</p> : <>
+        <div style={{ borderTop: '1px solid var(--border, #e2e7ed)', paddingTop: 14 }}>
+          <small className="muted">Tracking reference</small>
+          <strong style={{ display: 'block', fontSize: 18 }}>{tracking.reference}</strong>
+        </div>
+        <div style={{ borderRadius: 12, padding: 16, background: 'var(--soft-surface, #eef6f2)' }}>
+          <small className="muted">Current status</small>
+          <strong style={{ display: 'block', marginTop: 4, fontSize: 20 }}>{statusText}</strong>
+        </div>
+        {tracking.area && <p style={{ margin: 0 }}><span className="muted">Delivery area · </span>{tracking.area}</p>}
+        {updatedText && <small className="muted">Last updated {updatedText}</small>}
+      </>}
+      <small className="muted">For help, contact the partner who sent you this link.</small>
+    </section>
+  </main>;
+}
+
+function App() {
+  const trackingToken = new URLSearchParams(window.location.search).get('track');
+  if (trackingToken) return <PublicPackageTracking token={trackingToken} />;
+  return <MainApp />;
+}
+
+export default App;

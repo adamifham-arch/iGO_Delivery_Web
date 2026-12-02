@@ -70,6 +70,7 @@ import {
   loadPartnerDeliveryPricingSettings,
   savePartnerDeliveryPricing,
   savePartnerPackageSizeRates,
+  savePartnerRouteMatrixRates,
   savePartnerCodSetting,
 } from './igoDatabase';
 
@@ -142,7 +143,19 @@ function PartnerServiceAgreement() {
   );
 }
 
-const getPartnerDeliveryFee = (destination, pricing, packageSize = '') => {
+const ROUTE_PRICING_AREAS = ['Malé', 'Hulhumalé Phase 1', 'Hulhumalé Phase 2', 'Boat'];
+const DEFAULT_SMAKE_ROUTE_RATES = {
+  'Malé': { 'Malé': 30, 'Hulhumalé Phase 1': 80, 'Hulhumalé Phase 2': 80, Boat: 30 },
+  'Hulhumalé Phase 1': { 'Malé': 80, 'Hulhumalé Phase 1': 30, 'Hulhumalé Phase 2': 30, Boat: 80 },
+  'Hulhumalé Phase 2': { 'Malé': 80, 'Hulhumalé Phase 1': 30, 'Hulhumalé Phase 2': 30, Boat: 80 },
+  Boat: { 'Malé': 30, 'Hulhumalé Phase 1': 80, 'Hulhumalé Phase 2': 80, Boat: 30 },
+};
+
+const getPartnerDeliveryFee = (destination, pricing, packageSize = '', origin = '') => {
+  if (pricing?.pricingMode === 'route_matrix') {
+    const routeFee = Number(pricing?.routePricingRates?.[origin]?.[destination]);
+    return Number.isFinite(routeFee) && routeFee > 0 ? routeFee : null;
+  }
   if (pricing?.pricingMode === 'package_size') {
     const sizeFee = Number(pricing?.packageSizeRates?.[packageSize]);
     return Number.isFinite(sizeFee) && sizeFee > 0 ? sizeFee : null;
@@ -713,7 +726,7 @@ export default function App() {
   const [aiAssistantFeedback, setAiAssistantFeedback] = useState('');
   const [linkedPartnerProfile, setLinkedPartnerProfile] = useState(null);
   const [partnerDeliveryPricing, setPartnerDeliveryPricing] = useState({ pricingMode: 'route', agreedDeliveryFee: null, packageSizeRates: {}, codEnabled: false });
-  const getCurrentDeliveryFee = (destination, packageSize = '') => getPartnerDeliveryFee(destination, partnerDeliveryPricing, packageSize);
+  const getCurrentDeliveryFee = (destination, packageSize = '', origin = '') => getPartnerDeliveryFee(destination, partnerDeliveryPricing, packageSize, origin);
   const [linkedDriverProfile, setLinkedDriverProfile] = useState(null);
   const [partnerSetupOpen, setPartnerSetupOpen] = useState(false);
   const [partnerBusinessName, setPartnerBusinessName] = useState('');
@@ -1009,6 +1022,7 @@ export default function App() {
     departureTime: '',
     landmark: '',
     area: '',
+    routeFrom: '',
     areaManual: false,
     packageSize: '',
     item: '',
@@ -1904,7 +1918,7 @@ export default function App() {
         if (partnerDeliveryPricing.pricingMode === 'package_size' && value.startsWith('Hulhumalé Phase')) next.area = 'Hulhumalé';
       }
       if (name === 'address' && !current.areaManual) next.area = detectSinglePackageArea(value, partnerDeliveryPricing.pricingMode);
-      if (['area','address','packageSize'].includes(name)) next.fee = next.area ? String(getCurrentDeliveryFee(next.area, next.packageSize) ?? '') : '';
+      if (['area','address','packageSize','routeFrom'].includes(name)) next.fee = next.area ? String(getCurrentDeliveryFee(next.area, next.packageSize, next.routeFrom) ?? '') : '';
       return next;
     });
   };
@@ -1970,6 +1984,10 @@ export default function App() {
       setNotice('Choose a package size with a rate set by the admin.');
       return;
     }
+    if (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!form.routeFrom || !getCurrentDeliveryFee(form.area, form.packageSize, form.routeFrom))) {
+      setNotice('Choose the route origin and destination to calculate the delivery fee.');
+      return;
+    }
     const deliveryAddress = (
       form.area === 'Boat' ? form.boatName : form.address
     ).trim();
@@ -1983,6 +2001,7 @@ export default function App() {
     }
     const nextPackage = {
       ...form,
+      routeFrom: partnerDeliveryPricing.pricingMode === 'route_matrix' ? form.routeFrom : '',
       address: deliveryAddress,
       boatName: form.area === 'Boat' ? form.boatName.trim() : '',
       boatLocation: form.area === 'Boat' ? form.boatLocation.trim() : '',
@@ -2087,6 +2106,7 @@ export default function App() {
       'Customer name',
       'Phone number',
       'Destination',
+      'Origin location',
       'Delivery address',
       'Nearby landmark',
       'Boat name',
@@ -2142,6 +2162,7 @@ export default function App() {
           customer: cell('Customer name'),
           phone: normalizeCustomerPhone(cell('Phone number')),
           area,
+          routeFrom: cell('Origin location'),
           address:
             cell('Delivery address') || cell('Delivery address / boat name'),
           boatName:
@@ -2157,6 +2178,7 @@ export default function App() {
         Object.assign(entry, deliveryDetails(entry));
         if (
           packageContactError(entry) ||
+          (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom))) ||
           !(area === 'Boat' ? entry.boatName : entry.address) ||
           !['Malé', 'Hulhumalé Phase 1', 'Hulhumalé Phase 2', 'Boat'].includes(
             area
@@ -2175,7 +2197,7 @@ export default function App() {
       const added = validRows.map((entry, index) => ({
           ...entry,
           id: 'IGO-' + (1001 + packages.length + index),
-          fee: getCurrentDeliveryFee(entry.area),
+          fee: getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom),
           status: 'Pending',
         }));
       if (supabaseConfigured) {
@@ -2456,7 +2478,8 @@ export default function App() {
       departureTime: normalizeDepartureTime((labeledDepartureClock || boatTimingMatch?.[1] || '').replace(/^(\d{1,2})\.(\d{2})$/, '$1:$2')),
       landmark: landmark || readMessageField(customerText, 'nearby\\s*landmark|landmark'),
       areaManual: false,
-      fee: draftArea ? String(getCurrentDeliveryFee(draftArea, '') ?? '') : '',
+      routeFrom: '',
+      fee: draftArea ? String(getCurrentDeliveryFee(draftArea, '', '') ?? '') : '',
     };
     Object.assign(draft, deliveryDetails(draft));
     const duplicateKey = packageDuplicateKey(draft);
@@ -2492,7 +2515,7 @@ export default function App() {
       }
       if (field === 'address' && !entry.areaManual) next.area = detectSinglePackageArea(value, partnerDeliveryPricing.pricingMode);
       if (field === 'codRequested') next.codAmount = value ? entry.codAmount || '' : '';
-      if (['area','address','packageSize'].includes(field)) next.fee = next.area ? String(getCurrentDeliveryFee(next.area,next.packageSize) ?? '') : '';
+      if (['area','address','packageSize','routeFrom'].includes(field)) next.fee = next.area ? String(getCurrentDeliveryFee(next.area,next.packageSize,next.routeFrom) ?? '') : '';
       return next;
     }));
     setConfirmBulkAdd(false);
@@ -2505,6 +2528,7 @@ export default function App() {
         packageContactError(entry) ||
         (entry.codRequested && (!partnerDeliveryPricing.codEnabled || !validCodAmount(entry.codAmount))) ||
         (partnerDeliveryPricing.pricingMode === 'package_size' && (!entry.packageSize || !getCurrentDeliveryFee(entry.area, entry.packageSize))) ||
+        (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom))) ||
         !(entry.area === 'Boat' ? entry.boatName : entry.address)?.trim() ||
         !validDepartureTime(
           entry.area === 'Boat'
@@ -2542,7 +2566,8 @@ export default function App() {
         ...deliveryDetails(entry),
         phone: normalizeCustomerPhone(entry.phone),
         id: 'IGO-' + (1001 + packages.length + index),
-        fee: getCurrentDeliveryFee(entry.area, entry.packageSize),
+        routeFrom: partnerDeliveryPricing.pricingMode === 'route_matrix' ? entry.routeFrom : '',
+        fee: getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom),
         codAmount: partnerDeliveryPricing.codEnabled && entry.codRequested ? Number(entry.codAmount) : null,
         packageSize: entry.packageSize || '',
         status: 'Pending',
@@ -3552,10 +3577,10 @@ export default function App() {
                             )}
                           </div>
                           <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',fontSize:13}}>
-                            <span className="muted">{entry.area || 'Confirm delivery area'}</span>
+                            <span className="muted">{partnerDeliveryPricing.pricingMode === 'route_matrix' ? `${entry.routeFrom || 'Choose origin'} → ${entry.area || 'Choose destination'}` : (entry.area || 'Confirm delivery area')}</span>
                             {entry.notes && <span className="muted">· Instructions: {entry.notes}</span>}
                           </div>
-                          {(!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim()) && <small role="status" style={{color:'#952d20'}}>Check missing customer details or delivery area below.</small>}
+                          {(!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim() || (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom)))) && <small role="status" style={{color:'#952d20'}}>Check customer details, delivery area, and route origin below.</small>}
                           {partnerDeliveryPricing.pricingMode === 'package_size' && <label style={{display:'grid',gap:4}}>Package size *
                             <select value={entry.packageSize || ''} onChange={event=>updateQueuedPackage(entry.queueId,'packageSize',event.target.value)}>
                               <option value="">Select package size</option>
@@ -3566,7 +3591,7 @@ export default function App() {
                             <label style={{display:'flex',alignItems:'center',gap:8,flexDirection:'row',justifyContent:'flex-start'}}><input style={{width:18,height:18,minHeight:0,margin:0,flex:'0 0 auto'}} type="checkbox" checked={Boolean(entry.codRequested)} onChange={event=>updateQueuedPackage(entry.queueId,'codRequested',event.target.checked)}/>Cash on delivery</label>
                             {entry.codRequested&&<label>COD amount (MVR) *<input type="number" min="0.01" max="999999" step="0.01" inputMode="decimal" value={entry.codAmount || ''} onChange={event=>updateQueuedPackage(entry.queueId,'codAmount',event.target.value)} /></label>}
                           </div>}
-                          <details className="message-queue-edit" open={!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim()}>
+                          <details className="message-queue-edit" open={!entry.customer?.trim() || !isValidCustomerPhone(entry.phone || '') || !entry.area || !(entry.area==='Boat'?entry.boatName:entry.address)?.trim() || (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom)))}>
                             <summary>Edit package details</summary>
                             <div className="message-queue-fields" style={{gap:12}}>
                               <label>Customer name *<input value={entry.customer} onChange={event=>updateQueuedPackage(entry.queueId,'customer',event.target.value)} required /></label>
@@ -3580,6 +3605,7 @@ export default function App() {
                                   <option>Boat</option>
                                 </select>
                               </div>
+                              {partnerDeliveryPricing.pricingMode === 'route_matrix' && <label>From location *<select value={entry.routeFrom || ''} onChange={event=>updateQueuedPackage(entry.queueId,'routeFrom',event.target.value)} required><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
                               <label className="message-queue-instructions">Delivery instructions<textarea rows={2} value={entry.notes || ''} placeholder="Optional instructions for the rider" onChange={event=>updateQueuedPackage(entry.queueId,'notes',event.target.value)} /></label>
                               <details style={{gridColumn:'1 / -1',borderTop:'1px solid #e5e7eb',paddingTop:8}}>
                                 <summary>Additional details (optional)</summary>
@@ -3704,6 +3730,8 @@ export default function App() {
                       <small className="muted">Location is detected from the address.</small>
                       <button type="button" className="secondary-btn" style={{padding:'5px 10px',fontSize:12}} onClick={()=>updateForm({target:{name:'area',value:'Boat'}})}>Boat delivery</button>
                     </div>}
+                    {partnerDeliveryPricing.pricingMode === 'route_matrix' && <label className="full-width">From location *<select name="routeFrom" value={form.routeFrom} onChange={updateForm} required><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
+                    {partnerDeliveryPricing.pricingMode === 'route_matrix' && <label className="full-width">From location *<select name="routeFrom" value={form.routeFrom} onChange={updateForm} required><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
                     <label className="full-width">Delivery instructions
                       <textarea name="notes" value={form.notes} onChange={updateForm} placeholder="Optional instructions for the driver" rows="2" />
                     </label>
@@ -3766,7 +3794,8 @@ export default function App() {
                         departure times. Fees are calculated automatically.
                       </p>
                     </div>
-                    <div className="bulk-upload-actions">
+                    {partnerDeliveryPricing.pricingMode === 'route_matrix' && <p className="muted">For directional pricing, include an Origin location column using Malé, Hulhumalé Phase 1, Hulhumalé Phase 2, or Boat.</p>}
+                  <div className="bulk-upload-actions">
                       <button
                         type="button"
                         className="secondary-btn"
@@ -4227,11 +4256,12 @@ function PartnerDeliveryPricingManagement() {
           size,
           partner.packageSizeRates?.[size] == null ? '' : String(partner.packageSizeRates[size]),
         ])),
+        routePricingRates: Object.fromEntries(ROUTE_PRICING_AREAS.map((from) => [from, Object.fromEntries(ROUTE_PRICING_AREAS.map((to) => [to, String(partner.routePricingRates?.[from]?.[to] ?? (partner.name.toLowerCase().includes('smake') ? DEFAULT_SMAKE_ROUTE_RATES[from]?.[to] : ''))]))])),
       }])));
     } catch (loadError) {
       const detail = String(loadError.message || '').toLowerCase();
       setError(
-        detail.includes('delivery_pricing_mode') || detail.includes('agreed_delivery_fee') || detail.includes('package_size_rates')
+        detail.includes('delivery_pricing_mode') || detail.includes('agreed_delivery_fee') || detail.includes('package_size_rates') || detail.includes('route_pricing_rates')
           ? 'Partner pricing needs the Supabase migration before rates can load.'
           : loadError.message || 'Could not load customer delivery rates.'
       );
@@ -4258,6 +4288,10 @@ function PartnerDeliveryPricingManagement() {
       setError('Enter an agreed delivery amount greater than MVR 0.');
       return;
     }
+    if (draft.pricingMode === 'route_matrix') {
+      const routeValues = ROUTE_PRICING_AREAS.flatMap((from) => ROUTE_PRICING_AREAS.map((to) => Number(draft.routePricingRates?.[from]?.[to])));
+      if (routeValues.some((rate) => !Number.isFinite(rate) || rate <= 0)) { setError('Enter a positive price for every route.'); return; }
+    }
     if (draft.pricingMode === 'package_size' && (!Object.keys(rates).length || Object.values(rates).some((rate) => !Number.isFinite(rate) || rate <= 0))) {
       setError('Enter a positive price for each size you want this partner to use. Leave unused sizes blank.');
       return;
@@ -4266,7 +4300,9 @@ function PartnerDeliveryPricingManagement() {
     setError('');
     setMessage('');
     try {
-      if (draft.pricingMode === 'package_size') {
+      if (draft.pricingMode === 'route_matrix') {
+        await savePartnerRouteMatrixRates({ partnerId: partner.id, routePricingRates: Object.fromEntries(ROUTE_PRICING_AREAS.map((from) => [from, Object.fromEntries(ROUTE_PRICING_AREAS.map((to) => [to, Number(draft.routePricingRates[from][to])]))])) });
+      } else if (draft.pricingMode === 'package_size') {
         await savePartnerPackageSizeRates({ partnerId: partner.id, packageSizeRates: rates });
       } else {
         await savePartnerDeliveryPricing({
@@ -4308,7 +4344,7 @@ function PartnerDeliveryPricingManagement() {
         <p className="eyebrow">CUSTOMER BILLING</p>
         <h2 style={{ margin: '4px 0 6px' }}>Partner delivery rates &amp; COD permissions</h2>
         <p style={{ margin: 0, color: '#748094' }}>
-          Choose route pricing, one agreed rate, or separate prices by package size.
+          Choose location pricing, one agreed rate, package sizes, or directional route prices.
         </p>
       </div>
       {partners.length > 1 && <label>Find partner
@@ -4317,7 +4353,7 @@ function PartnerDeliveryPricingManagement() {
       {message && <p role="status" className="notice">{message}</p>}
       {error && <p role="alert" style={{ margin: 0, padding: 12, borderRadius: 8, background: '#fff0ed', color: '#952d20' }}>{error}</p>}
       {loading ? <p>Loading partner rates…</p> : visiblePartners.length ? visiblePartners.map((partner) => {
-        const draft = drafts[partner.id] || { pricingMode: 'route', agreedDeliveryFee: '', packageSizeRates: {} };
+        const draft = drafts[partner.id] || { pricingMode: 'route', agreedDeliveryFee: '', packageSizeRates: {}, routePricingRates: {} };
         return (
           <article key={partner.id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end', padding: 14, border: '1px solid var(--border, #d8dee8)', borderRadius: 12 }}>
             <strong>{partner.name}</strong>
@@ -4326,11 +4362,13 @@ function PartnerDeliveryPricingManagement() {
                 <option value="route">By delivery location</option>
                 <option value="agreed_flat">Agreed amount per delivery</option>
                 <option value="package_size">By package size</option>
+                <option value="route_matrix">Directional route prices</option>
               </select>
             </label>
             {draft.pricingMode === 'agreed_flat' && <label>Agreed amount (MVR)
               <input type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.agreedDeliveryFee} onChange={(event) => updateDraft(partner.id, { agreedDeliveryFee: event.target.value })} placeholder="e.g. 25" />
             </label>}
+            {draft.pricingMode === 'route_matrix' && <div style={{ gridColumn: '1 / -1', overflowX: 'auto' }}><strong>Route prices (MVR)</strong><table className="data-table" style={{ marginTop: 8, minWidth: 560 }}><thead><tr><th>From / to</th>{ROUTE_PRICING_AREAS.map((to) => <th key={to}>{to}</th>)}</tr></thead><tbody>{ROUTE_PRICING_AREAS.map((from) => <tr key={from}><th>{from}</th>{ROUTE_PRICING_AREAS.map((to) => <td key={to}><input aria-label={`${from} to ${to} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={draft.routePricingRates?.[from]?.[to] || ''} onChange={(event) => updateDraft(partner.id, { routePricingRates: { ...draft.routePricingRates, [from]: { ...draft.routePricingRates?.[from], [to]: event.target.value } } })} /></td>)}</tr>)}</tbody></table></div>}
             {draft.pricingMode === 'package_size' && (
               <div className="partner-size-rate-grid" style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 10 }}>
                 {Object.entries(packageSizeLabels).map(([size, label]) => (
@@ -4672,7 +4710,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [partnerId, setPartnerId] = useState('');
-  const [form, setForm] = useState({ customer: '', phone: '', area: "Malé", address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', packageSize: '', item: '', notes: '', codRequested: false, codAmount: '' });
+  const [form, setForm] = useState({ customer: '', phone: '', area: "Malé", routeFrom: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', packageSize: '', item: '', notes: '', codRequested: false, codAmount: '' });
 
   useEffect(() => {
     let active = true;
@@ -4681,7 +4719,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
       setError('');
       try {
         const { data, error: loadError } = await supabase.from('partners')
-          .select('id,name,approval_status,delivery_pricing_mode,agreed_delivery_fee,package_size_rates,cod_enabled')
+          .select('id,name,approval_status,delivery_pricing_mode,agreed_delivery_fee,package_size_rates,route_pricing_rates,cod_enabled')
           .eq('approval_status', 'approved').order('name', { ascending: true });
         if (loadError) throw loadError;
         if (active) {
@@ -4690,6 +4728,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
             pricingMode: row.delivery_pricing_mode || 'route',
             agreedDeliveryFee: row.agreed_delivery_fee == null ? null : Number(row.agreed_delivery_fee),
             packageSizeRates: row.package_size_rates || {},
+            routePricingRates: row.route_pricing_rates || {},
             codEnabled: row.cod_enabled === true,
           }));
           setPartners(rows);
@@ -4705,7 +4744,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
 
   const partner = partners.find((row) => row.id === partnerId);
   const sizeRates = partner?.packageSizeRates || {};
-  const fee = partner ? getPartnerDeliveryFee(form.area, partner, form.packageSize) : null;
+  const fee = partner ? getPartnerDeliveryFee(form.area, partner, form.packageSize, form.routeFrom) : null;
   const areaOptions = partner?.pricingMode === 'package_size'
     ? ["Malé", "Hulhumalé", "Boat"]
     : ["Malé", "Hulhumalé Phase 1", "Hulhumalé Phase 2", "Boat"];
@@ -4724,6 +4763,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
     if (partner.pricingMode === 'package_size' && (!form.packageSize || !(Number(sizeRates[form.packageSize]) > 0))) {
       setError('Choose a package size with a saved rate for this partner.'); return;
     }
+    if (partner.pricingMode === 'route_matrix' && !form.routeFrom) { setError('Choose the route origin.'); return; }
     if (!(Number(fee) > 0)) { setError('A delivery rate is not set for this package.'); return; }
     if (form.codRequested && (!partner.codEnabled || !validCodAmount(form.codAmount))) {
       setError('Enter a valid COD amount between MVR 0.01 and 999,999.00.'); return;
@@ -4731,7 +4771,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
     setSaving(true);
     try {
       const [created] = await createPackages([{
-        customer: form.customer.trim(), phone: normalizeCustomerPhone(form.phone), area: form.area, address,
+        customer: form.customer.trim(), phone: normalizeCustomerPhone(form.phone), area: form.area, routeFrom: partner.pricingMode === 'route_matrix' ? form.routeFrom : '', address,
         boatName: form.area === 'Boat' ? form.boatName.trim() : '',
         boatLocation: form.area === 'Boat' ? form.boatLocation.trim() : '',
         departureTime: form.area === 'Boat' ? form.departureTime : '',
@@ -4740,7 +4780,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
       }], partner.id);
       onCreated?.(created);
       setMessage((created?.id || 'Package') + ' added for ' + partner.name + '.');
-      setForm({ customer: '', phone: '', area: "Malé", address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', packageSize: '', item: '', notes: '', codRequested: false, codAmount: '' });
+      setForm({ customer: '', phone: '', area: "Malé", routeFrom: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', packageSize: '', item: '', notes: '', codRequested: false, codAmount: '' });
     } catch (saveError) { setError(saveError.message || 'Could not add the package.'); }
     finally { setSaving(false); }
   };
@@ -4762,7 +4802,8 @@ function AdminCustomerPackageCreator({ onCreated }) {
             <label>Customer phone {form.area === 'Boat' ? '*' : '(optional)'}
               <input name="phone" type="tel" inputMode="tel" pattern="[79][0-9]{6}" title="Enter 7 digits starting with 7 or 9." value={form.phone} onChange={update} required={form.area === 'Boat'} placeholder="Phone number" />
             </label>
-            <label>Location<select name="area" value={form.area} onChange={update}>{areaOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+            <label>Destination<select name="area" value={form.area} onChange={update}>{areaOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+            {partner?.pricingMode === 'route_matrix' && <label>From location *<select name="routeFrom" value={form.routeFrom} onChange={update}><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
             {partner?.pricingMode === 'package_size' && <div className="full-width"><span className="field-label">Package size *</span><div className="package-size-chips" role="group" aria-label="Package size">
               {Object.entries(packageSizeLabels).filter(([size]) => Number(sizeRates[size]) > 0).map(([size, label]) => <button key={size} type="button" className={form.packageSize === size ? 'selected' : ''} aria-pressed={form.packageSize === size} onClick={() => { setForm((current) => ({ ...current, packageSize: size })); setError(''); }}><span className="package-size-initial">{size}</span><span className="package-size-label">{label} · MVR {sizeRates[size]}</span></button>)}
               {!Object.values(sizeRates).some((rate) => Number(rate) > 0) && <span className="muted">No package size rates are set for this partner.</span>}
@@ -4776,7 +4817,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
               <label className="full-width">Nearby landmark (optional)<input name="landmark" value={form.landmark} onChange={update} placeholder="Nearby landmark" /></label>
             </>}
             <label>Package description (optional)<input name="item" value={form.item} onChange={update} placeholder="Item or order details" /></label>
-            <label>Delivery fee<input value={fee ? 'MVR ' + fee : partner?.pricingMode === 'package_size' ? 'Choose a package size' : 'Rate unavailable'} readOnly /></label>
+            <label>Delivery fee<input value={fee ? 'MVR ' + fee : partner?.pricingMode === 'package_size' ? 'Choose a package size' : partner?.pricingMode === 'route_matrix' ? 'Choose route' : 'Rate unavailable'} readOnly /></label>
             {partner?.codEnabled && <div className="full-width cod-request-fields">
               <label className="cod-toggle"><input type="checkbox" checked={Boolean(form.codRequested)} onChange={event => setForm(current => ({ ...current, codRequested: event.target.checked, codAmount: event.target.checked ? current.codAmount : '' }))} />Collect cash on delivery for this package</label>
               {form.codRequested && <label>Customer pays on delivery (MVR) *<input name="codAmount" type="number" min="0.01" max="999999" step="0.01" inputMode="decimal" required value={form.codAmount} onChange={update} placeholder="e.g. 250.00" /></label>}
@@ -5927,6 +5968,7 @@ function DriverWorkflowDashboard({
                   <section className="driver-stop-group" aria-label="Customer delivery">
                     <strong>Customer delivery</strong>
                     <span>{p.customer || 'Customer'}{p.phone ? ' · ' + p.phone : ''}</span>
+                    {p.routeFrom && <small>Route: {p.routeFrom} → {p.area}</small>}
                     <span>
                       {p.area === 'Boat'
                         ? p.boatName || p.address || 'Boat address not recorded'

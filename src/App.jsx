@@ -5081,6 +5081,12 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                       <dd>{p.item}</dd>
                     </div>
                   )}
+                  {p.publicTrackingToken && (
+                    <div>
+                      <dt>Customer tracking link</dt>
+                      <dd><TrackingLinkActions token={p.publicTrackingToken} phone={p.phone} /></dd>
+                    </div>
+                  )}
                   {p.notes && (
                     <div>
                       <dt>Delivery instructions</dt>

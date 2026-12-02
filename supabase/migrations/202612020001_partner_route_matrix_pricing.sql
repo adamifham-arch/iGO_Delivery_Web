@@ -4,6 +4,13 @@ alter table public.partners
 alter table public.packages
   add column if not exists route_from_area text;
 
+alter table public.partners
+  drop constraint if exists partners_delivery_pricing_mode_check;
+
+alter table public.partners
+  add constraint partners_delivery_pricing_mode_check
+  check (delivery_pricing_mode = any (array['route'::text, 'agreed_flat'::text, 'package_size'::text, 'route_matrix'::text]));
+
 create or replace function public.save_partner_route_matrix_rates(
   p_partner_id uuid,
   p_route_pricing_rates jsonb

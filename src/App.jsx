@@ -3731,7 +3731,6 @@ export default function App() {
                       <button type="button" className="secondary-btn" style={{padding:'5px 10px',fontSize:12}} onClick={()=>updateForm({target:{name:'area',value:'Boat'}})}>Boat delivery</button>
                     </div>}
                     {partnerDeliveryPricing.pricingMode === 'route_matrix' && <label className="full-width">From location *<select name="routeFrom" value={form.routeFrom} onChange={updateForm} required><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
-                    {partnerDeliveryPricing.pricingMode === 'route_matrix' && <label className="full-width">From location *<select name="routeFrom" value={form.routeFrom} onChange={updateForm} required><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
                     <label className="full-width">Delivery instructions
                       <textarea name="notes" value={form.notes} onChange={updateForm} placeholder="Optional instructions for the driver" rows="2" />
                     </label>
@@ -3753,7 +3752,7 @@ export default function App() {
                         <label>Package description<input name="item" value={form.item} onChange={updateForm} placeholder="e.g. Clothing order"/></label>
                       </div>
                     </details>
-                    <div className="full-width" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,padding:'8px 0'}}><span>Delivery fee</span><strong>{form.area && form.fee ? 'MVR '+Number(form.fee).toFixed(2) : 'Calculated automatically'}</strong></div>
+                    <div className="full-width" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,padding:'8px 0'}}><span>Delivery fee</span><strong>{Number(form.fee) > 0 ? 'MVR '+Number(form.fee).toFixed(2) : partnerDeliveryPricing.pricingMode === 'route_matrix' ? (form.area && form.routeFrom ? 'Rate not set for this route' : 'Enter address and choose origin') : partnerDeliveryPricing.pricingMode === 'package_size' ? (form.packageSize ? 'Rate not set' : 'Choose a package size') : 'Calculated automatically'}</strong></div>
                   </div>
                   <div className="form-actions">
                     <button

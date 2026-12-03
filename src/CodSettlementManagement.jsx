@@ -4,6 +4,16 @@ import { getCurrentPartnerIdOptional } from './igoDatabase';
 
 const mvr = (n) => 'MVR ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const parseMoney = (n) => Number(n || 0);
+async function loadAllRows(makeQuery) {
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await makeQuery().range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
 
 export default function CodSettlementManagement({ workspace = 'Partner' }) {
   const isAdmin = workspace === 'Admin';
@@ -40,24 +50,25 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
       return;
     }
     setPartnerId(id || '');
-    let p = supabase.from('packages').select('id,package_number,partner_id,customer_name,status,cod_amount,cod_collected_amount,cod_collected_at,cod_collected_by,cod_received_by_igo_at,cod_received_by_igo_by,partners(name),drivers:drivers!packages_assigned_driver_id_fkey(name,user_id)').not('cod_amount', 'is', null).order('created_at', { ascending: false });
+    let p = () => supabase.from('packages').select('id,package_number,partner_id,customer_name,status,cod_amount,cod_collected_amount,cod_collected_at,cod_collected_by,cod_received_by_igo_at,cod_received_by_igo_by,partners(name),drivers:drivers!packages_assigned_driver_id_fkey(name,user_id)').not('cod_amount', 'is', null).order('created_at', { ascending: false }).order('id', { ascending: false });
     let i = supabase.from('invoices').select('id,partner_id,invoice_number,subtotal,paid_amount,status,created_at').order('created_at', { ascending: false });
     let r = supabase.from('cod_invoice_settlement_requests').select('*,partners(name)').order('requested_at', { ascending: false });
     let c = supabase.from('cod_invoice_settlement_cash_allocations').select('settlement_id,package_id,amount,packages(partner_id)');
     let a = supabase.from('cod_invoice_settlement_invoice_allocations').select('settlement_id,invoice_id,amount,invoices(invoice_number)');
     let w = supabase.from('cod_payout_requests').select('*,partners(name)').order('requested_at', { ascending: false });
     if (id) {
-      p = p.eq('partner_id',id);
+      const makePartnerPackages = p;
+      p = () => makePartnerPackages().eq('partner_id',id);
       i = i.eq('partner_id',id);
       r = r.eq('partner_id',id);
       w = w.eq('partner_id',id);
     }
-    const out = await Promise.all([p,i,r,c,a,w]);
+    const out = await Promise.all([loadAllRows(p),i,r,c,a,w]);
     const { data: authData } = await supabase.auth.getUser();
     setActorId(authData?.user?.id || '');
-    const failure = out.find(x => x.error);
+    const failure = out.slice(1).find(x => x.error);
     if (failure) throw failure.error;
-    setPackages(out[0].data || []);
+    setPackages(out[0]);
     setInvoices(out[1].data || []);
     setRequests(out[2].data || []);
     setCashAllocations(out[3].data || []);

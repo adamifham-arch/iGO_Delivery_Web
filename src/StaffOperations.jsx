@@ -12,6 +12,16 @@ const roleLabels = {
 };
 const money = (value) => 'MVR ' + Number(value || 0).toFixed(2);
 const card = { padding: 18, borderRadius: 16, border: '1px solid #405169', background: '#1e2b40', color: '#edf3ff', marginBottom: 16 };
+async function loadAllPackageRows(makeQuery) {
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await makeQuery().range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
 
 export function StaffOperations({ user, profile, isOwner = false, view = 'all' }) {
   const showOperations = ['all', 'operations', 'staff'].includes(view);
@@ -31,6 +41,7 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
   const [packagePartnerFilter, setPackagePartnerFilter] = useState('all');
   const [packageStatusFilter, setPackageStatusFilter] = useState('all');
   const [packageAreaFilter, setPackageAreaFilter] = useState('all');
+  const [packagePage, setPackagePage] = useState(1);
   const supportPackagePartners = [...new Map(packages.map((item) => [item.partner_id, item.partners?.name || item.partner_name || 'Partner unavailable']).filter(([id]) => id)).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const supportPackageStatuses = [...new Set(packages.map((item) => item.status).filter(Boolean))].sort();
   const supportPackageAreas = [...new Set(packages.map((item) => item.area).filter(Boolean))].sort();
@@ -42,6 +53,11 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       (packageStatusFilter === 'all' || item.status === packageStatusFilter) &&
       (packageAreaFilter === 'all' || item.area === packageAreaFilter);
   });
+  const packagePageSize = 25;
+  const packagePageCount = Math.max(1, Math.ceil(visibleSupportPackages.length / packagePageSize));
+  const currentPackagePage = Math.min(packagePage, packagePageCount);
+  const pageSupportPackages = visibleSupportPackages.slice((currentPackagePage - 1) * packagePageSize, currentPackagePage * packagePageSize);
+  useEffect(() => setPackagePage(1), [packageSearch, packagePartnerFilter, packageStatusFilter, packageAreaFilter]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [queueSearch, setQueueSearch] = useState('');
@@ -72,9 +88,8 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       setWithdrawals(withdrawalResult.data || []);
       setDepartments(departmentResult.data || []);
       if (roles.has('customer_support') && !roles.has('operations_manager') && !roles.has('operations_staff') && !isOwner) {
-        const packageResult = await supabase.from('packages').select('*,partners(name,phone,address),drivers:drivers!packages_assigned_driver_id_fkey(name,phone)').order('created_at', { ascending: false }).limit(1000);
-        if (packageResult.error) throw packageResult.error;
-        setPackages(packageResult.data || []);
+        const packageRows = await loadAllPackageRows(() => supabase.from('packages').select('*,partners(name,phone,address),drivers:drivers!packages_assigned_driver_id_fkey(name,phone)').order('created_at', { ascending: false }).order('id', { ascending: false }));
+        setPackages(packageRows);
       } else setPackages([]);
       if (canManage) {
         const [profileResult, assignmentResult] = await Promise.all([
@@ -265,7 +280,7 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       </form>
       <p className="staff-package-result-count">Showing {visibleSupportPackages.length} of {packages.length} packages</p>
       {visibleSupportPackages.length ? <div className="staff-package-list">
-        {visibleSupportPackages.map((item) => <details className="staff-package-card" key={item.id}>
+        {pageSupportPackages.map((item) => <details className="staff-package-card" key={item.id}>
           <summary>
             <span><strong>{item.package_number || item.package_code || item.id}</strong><span>{item.customer_name || 'Customer unavailable'} · {item.customer_phone || item.phone || 'Phone unavailable'}</span></span>
             <span className="staff-package-summary-meta"><strong>{item.partners?.name || item.partner_name || 'Partner unavailable'}</strong><span>{String(item.status || 'status unavailable').replaceAll('_', ' ')}</span></span>
@@ -286,6 +301,11 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
           </dl>
         </details>)}
       </div> : <p>No packages match these search terms or filters.</p>}
+      {visibleSupportPackages.length > packagePageSize && <div className="staff-payment-queue-pagination" aria-label="Package list pagination">
+        <button type="button" disabled={currentPackagePage <= 1} onClick={() => setPackagePage((page) => Math.max(1, page - 1))}>Previous</button>
+        <span>Showing {(currentPackagePage - 1) * packagePageSize + 1}–{Math.min(currentPackagePage * packagePageSize, visibleSupportPackages.length)} of {visibleSupportPackages.length} · page {currentPackagePage} of {packagePageCount}</span>
+        <button type="button" disabled={currentPackagePage >= packagePageCount} onClick={() => setPackagePage((page) => Math.min(packagePageCount, page + 1))}>Next</button>
+      </div>}
     </section>}
 
     {showFinance && canRequest && <section style={card}>

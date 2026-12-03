@@ -4092,12 +4092,24 @@ function MainApp() {
 function RiderCashHandover({actorId,packages}) {
   const [rows,setRows]=useState([]);
   const [load,setLoad]=useState('loading');
+  const [page,setPage]=useState(1);
+  const pageSize=25;
   useEffect(()=>{
     if(!supabase||!actorId)return undefined;
     let active=true;
     const refresh=async()=>{
-      const {data,error}=await supabase.from('packages').select('id,package_number,cod_collected_amount,cod_collected_at,cod_received_by_igo_at').eq('cod_collected_by',actorId).eq('status','delivered').not('cod_collected_at','is',null).order('cod_collected_at',{ascending:false});
-      if(active){setLoad(error?'error':'ready');if(!error)setRows(data||[]);}
+      try {
+        const data=[];
+        for(let offset=0;;offset+=500){
+          const {data:batch,error}=await supabase.from('packages').select('id,package_number,cod_collected_amount,cod_collected_at,cod_received_by_igo_at').eq('cod_collected_by',actorId).eq('status','delivered').not('cod_collected_at','is',null).order('cod_collected_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+499);
+          if(error)throw error;
+          data.push(...(batch||[]));
+          if(!batch||batch.length<500)break;
+        }
+        if(active){setLoad('ready');setRows(data);}
+      } catch {
+        if(active)setLoad('error');
+      }
     };
     void refresh();
     const interval=window.setInterval(refresh,30000);
@@ -4108,6 +4120,9 @@ function RiderCashHandover({actorId,packages}) {
   const money=n=>'MVR '+Number(n||0).toFixed(2);
   const pending=rows.filter(r=>!r.cod_received_by_igo_at);
   const received=rows.filter(r=>r.cod_received_by_igo_at);
+  const pageCount=Math.max(1,Math.ceil(pending.length/pageSize));
+  const currentPage=Math.min(page,pageCount);
+  const visiblePending=pending.slice((currentPage-1)*pageSize,currentPage*pageSize);
   const sum=list=>list.reduce((n,r)=>n+Number(r.cod_collected_amount||0),0);
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const isToday=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t))===today;
@@ -4117,7 +4132,7 @@ function RiderCashHandover({actorId,packages}) {
     <span className="muted">Cash still to hand over (all dates)</span><strong style={{fontSize:23}}>{money(sum(pending))}</strong>
     <small>Collected today: {money(sum(rows.filter(r=>isToday(r.cod_collected_at))))} · Confirmed received today: {money(sum(received.filter(r=>isToday(r.cod_received_by_igo_at))))}</small>
     <small className="muted">Separate from your delivery earnings. iGO confirms receipt after physical handover.</small>
-    {pending.length>0&&<details><summary>{pending.length} packages awaiting handover</summary>{pending.map(r=><div key={r.id} style={{display:'flex',justifyContent:'space-between',padding:'7px 0'}}><span>IGO-{r.package_number}</span><strong>{money(r.cod_collected_amount)}</strong></div>)}</details>}
+    {pending.length>0&&<details><summary>{pending.length} packages awaiting handover</summary>{visiblePending.map(r=><div key={r.id} style={{display:'flex',justifyContent:'space-between',padding:'7px 0'}}><span>IGO-{r.package_number}</span><strong>{money(r.cod_collected_amount)}</strong></div>)}{pending.length>pageSize&&<div className="package-list-pagination"><button type="button" disabled={currentPage<=1} onClick={()=>setPage(value=>Math.max(1,value-1))}>Previous</button><span>Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage>=pageCount} onClick={()=>setPage(value=>Math.min(pageCount,value+1))}>Next</button></div>}</details>}
     </>}
   </section>;
 }
@@ -4854,6 +4869,7 @@ function AdminCustomerPackageCreator({ onCreated }) {
 
 function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staffMode = false }) {
   const [driverNames, setDriverNames] = useState([]); const [activeDriverField, setActiveDriverField] = useState(''); useEffect(() => { if (!liveMode) return undefined; let active = true; const refreshDrivers = async () => { try { const rows = staffMode ? (await supabase.from('drivers').select('name').eq('active', true).eq('approval_status', 'approved').order('name')).data || [] : await loadDriverRoster(); if (active) setDriverNames([...new Set(rows.map((driver) => driver.name).filter(Boolean))]); } catch {} }; void refreshDrivers(); const timer = window.setInterval(() => void refreshDrivers(), 15000); return () => { active = false; window.clearInterval(timer); }; }, [liveMode]); const [query, setQuery] = useState('');
+  const [packagePage, setPackagePage] = useState(1);
   const [filter, setFilter] = useState('All');
   const [area, setArea] = useState('All');
   const [drafts, setDrafts] = useState({});
@@ -4889,6 +4905,11 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
         .toLowerCase()
         .includes(query.trim().toLowerCase())
   );
+  const packagePageSize = 25;
+  const packagePageCount = Math.max(1, Math.ceil(filtered.length / packagePageSize));
+  const currentPackagePage = Math.min(packagePage, packagePageCount);
+  const pagePackages = filtered.slice((currentPackagePage - 1) * packagePageSize, currentPackagePage * packagePageSize);
+  useEffect(() => setPackagePage(1), [query, filter, area]);
   const change = (p, field, value) => {
     setDrafts((current) => ({
       ...current,
@@ -5010,7 +5031,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
         {!filtered.length && (
           <p className="empty">No packages match these filters.</p>
         )}
-        {filtered.map((p) => {
+        {pagePackages.map((p) => {
           const draft = drafts[p.id] || {
             driver: p.driver || '',
             status: p.status,
@@ -5208,6 +5229,11 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
           );
         })}
       </div>
+      {filtered.length > packagePageSize && <div className="package-list-pagination" aria-label="Package list pagination">
+        <button type="button" disabled={currentPackagePage <= 1} onClick={() => setPackagePage((page) => Math.max(1, page - 1))}>Previous</button>
+        <span>Showing {(currentPackagePage - 1) * packagePageSize + 1}–{Math.min(currentPackagePage * packagePageSize, filtered.length)} of {filtered.length} · page {currentPackagePage} of {packagePageCount}</span>
+        <button type="button" disabled={currentPackagePage >= packagePageCount} onClick={() => setPackagePage((page) => Math.min(packagePageCount, page + 1))}>Next</button>
+      </div>}
       <p className="ops-footnote">
         {liveMode ? 'Assignments and delivery updates are saved to the database.' : 'Tracking and invoice balances are demo-only.'}
       </p>
@@ -5291,10 +5317,17 @@ function TrackingLinkActions({ token, phone }) {
 }
 
 function PartnerPackageDetails({ packages, showCod = false }) {
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  useEffect(() => setPage(1), [packages]);
   if (!packages.length) return <p className="empty">No packages found.</p>;
   return (
+    <>
     <div className="ops-queue partner-package-list" aria-label="Partner packages, newest first">
-      {packages.map(p => (
+      {visiblePackages.map(p => (
         <details className="ops-package partner-package" key={p.dbId || p.id}>
           <summary>
             <div>
@@ -5334,10 +5367,22 @@ function PartnerPackageDetails({ packages, showCod = false }) {
         </details>
       ))}
     </div>
+    {packages.length > pageSize && <div className="package-list-pagination" aria-label="Package list pagination">
+      <button type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
+      <span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, packages.length)} of {packages.length} · page {currentPage} of {pageCount}</span>
+      <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
+    </div>}
+    </>
   );
 }
 
 function PackageTable({ packages, partnerView = false, showCod = !partnerView }) {
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  useEffect(() => setPage(1), [packages]);
   if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} />;
   return (
     <div className="table-wrap">
@@ -5356,7 +5401,7 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
           </tr>
         </thead>
         <tbody>
-          {packages.map((p) => (
+          {visiblePackages.map((p) => (
             <tr key={p.id}>
               <td>
                 <strong>{p.id}</strong>
@@ -5383,7 +5428,7 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
           aria-label="Packages, newest first"
           tabIndex={0}
         >
-          {packages.map((p) => (
+          {visiblePackages.map((p) => (
             <li className="package-mobile-row" key={p.id}>
               <div className="package-mobile-heading">
                 <strong>{p.id}</strong>
@@ -5411,6 +5456,11 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
         </ul>
       )}
       {packages.length === 0 && <p className="empty">No packages found.</p>}
+      {packages.length > pageSize && <div className="package-list-pagination" aria-label="Package list pagination">
+        <button type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
+        <span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, packages.length)} of {packages.length} · page {currentPage} of {pageCount}</span>
+        <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
+      </div>}
     </div>
   );
 }

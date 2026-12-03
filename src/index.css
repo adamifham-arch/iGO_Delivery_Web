@@ -7583,6 +7583,27 @@ article.driver-delivery-card > details > summary { padding: 4px 0; font-weight: 
   opacity: 0.5;
   cursor: not-allowed;
 }
+.package-list-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.package-list-pagination button {
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: var(--surface, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+.package-list-pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 @media (max-width: 600px) {
   .staff-payment-queue-filters {
     grid-template-columns: minmax(0, 1fr);

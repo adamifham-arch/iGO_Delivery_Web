@@ -12,6 +12,17 @@ const missingJointDeliverySchema = (error) =>
 
 const legacyPackageSelect = '*,partners(name,phone,address,logo_data_url),drivers:drivers!packages_assigned_driver_id_fkey(name,phone)';
 
+async function loadAllPackageRows(makeQuery) {
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await makeQuery().range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
+
 const isMissingWorkspaceAccessFunction = (error, functionName) =>
   error?.code === 'PGRST202'
   || (String(error?.message || '').includes(functionName) && String(error?.message || '').toLowerCase().includes('schema cache'));
@@ -128,22 +139,23 @@ export function packageToDb(entry) {
 
 export async function loadPackages({ partnerId, driverId } = {}) {
   const client = requireClient();
-  let query = client.from('packages').select('*,partners(name,phone,address,logo_data_url),assignedDriver:drivers!packages_assigned_driver_id_fkey(name,phone),companion:drivers!packages_companion_driver_id_fkey(name,phone)').order('created_at', { ascending: false });
-  if (partnerId) query = query.eq('partner_id', partnerId);
-  if (driverId) query = query.or(
-    `assigned_driver_id.eq.${driverId},companion_driver_id.eq.${driverId},and(assigned_driver_id.is.null,status.eq.awaiting_collection)`
-  );
-  let { data, error } = await query;
-  if (error && missingJointDeliverySchema(error)) {
-    let legacyQuery = client.from('packages').select(legacyPackageSelect).order('created_at', { ascending: false });
-    if (partnerId) legacyQuery = legacyQuery.eq('partner_id', partnerId);
-    if (driverId) legacyQuery = legacyQuery.or(
-      `assigned_driver_id.eq.${driverId},and(assigned_driver_id.is.null,status.eq.awaiting_collection)`
-    );
-    ({ data, error } = await legacyQuery);
+  const makeQuery = (select, includeCompanion) => () => {
+    let query = client.from('packages').select(select)
+      .order('created_at', { ascending: false }).order('id', { ascending: false });
+    if (partnerId) query = query.eq('partner_id', partnerId);
+    if (driverId) query = query.or(includeCompanion
+      ? `assigned_driver_id.eq.${driverId},companion_driver_id.eq.${driverId},and(assigned_driver_id.is.null,status.eq.awaiting_collection)`
+      : `assigned_driver_id.eq.${driverId},and(assigned_driver_id.is.null,status.eq.awaiting_collection)`);
+    return query;
+  };
+  try {
+    const rows = await loadAllPackageRows(makeQuery('*,partners(name,phone,address,logo_data_url),assignedDriver:drivers!packages_assigned_driver_id_fkey(name,phone),companion:drivers!packages_companion_driver_id_fkey(name,phone)', true));
+    return rows.map(packageFromDb);
+  } catch (error) {
+    if (!missingJointDeliverySchema(error)) throw error;
+    const rows = await loadAllPackageRows(makeQuery(legacyPackageSelect, false));
+    return rows.map(packageFromDb);
   }
-  if (error) throw error;
-  return (data || []).map(packageFromDb);
 }
 
 export async function createPackages(entries, partnerId) {

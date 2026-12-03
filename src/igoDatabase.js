@@ -6,6 +6,12 @@ const requireClient = () => {
   return supabase;
 };
 
+const missingJointDeliverySchema = (error) =>
+  ['PGRST200', 'PGRST204', '42703'].includes(error?.code)
+  || /could not find.*relationship|column .* does not exist/i.test(String(error?.message || ''));
+
+const legacyPackageSelect = '*,partners(name,phone,address,logo_data_url),drivers(name,phone)';
+
 const isMissingWorkspaceAccessFunction = (error, functionName) =>
   error?.code === 'PGRST202'
   || (String(error?.message || '').includes(functionName) && String(error?.message || '').toLowerCase().includes('schema cache'));
@@ -43,8 +49,8 @@ export function packageFromDb(row) {
     partnerPhone: row.partners?.phone || '',
     partnerAddress: row.partners?.address || '',
     partnerLogo: row.partners?.logo_data_url || '',
-    driver: row.drivers?.name || '',
-    driverPhone: row.drivers?.phone || '',
+    driver: row.assignedDriver?.name || row.drivers?.name || '',
+    driverPhone: row.assignedDriver?.phone || row.drivers?.phone || '',
     customer: row.customer_name,
     phone: row.customer_phone,
     trackingReference: row.partner_tracking_reference || '',
@@ -69,6 +75,10 @@ export function packageFromDb(row) {
     status: statusFromDb(row.status),
     driverId: row.assigned_driver_id,
     assignedDriverId: row.assigned_driver_id,
+    companionDriverId: row.companion_driver_id || '',
+    companionDriver: row.companion?.name || '',
+    primaryDriverEarnings: row.primary_driver_earnings == null ? null : Number(row.primary_driver_earnings),
+    companionDriverEarnings: row.companion_driver_earnings == null ? null : Number(row.companion_driver_earnings),
     pickedUpAt: row.picked_up_at,
     deliveredAt: row.delivered_at,
     proofOfDeliveryPath: row.proof_of_delivery_path,
@@ -102,6 +112,7 @@ export function packageToDb(entry) {
     notes: 'notes',
     status: 'status',
     assignedDriverId: 'assigned_driver_id',
+    companionDriverId: 'companion_driver_id',
     pickedUpAt: 'picked_up_at',
     deliveredAt: 'delivered_at',
     proofOfDeliveryPath: 'proof_of_delivery_path',
@@ -117,14 +128,20 @@ export function packageToDb(entry) {
 
 export async function loadPackages({ partnerId, driverId } = {}) {
   const client = requireClient();
-  let query = client.from('packages').select('*,partners(name,phone,address,logo_data_url),drivers(name,phone)').order('created_at', { ascending: false });
+  let query = client.from('packages').select('*,partners(name,phone,address,logo_data_url),assignedDriver:drivers!packages_assigned_driver_id_fkey(name,phone),companion:drivers!packages_companion_driver_id_fkey(name,phone)').order('created_at', { ascending: false });
   if (partnerId) query = query.eq('partner_id', partnerId);
-  if (driverId) {
-    query = query.or(
+  if (driverId) query = query.or(
+    `assigned_driver_id.eq.${driverId},companion_driver_id.eq.${driverId},and(assigned_driver_id.is.null,status.eq.awaiting_collection)`
+  );
+  let { data, error } = await query;
+  if (error && missingJointDeliverySchema(error)) {
+    let legacyQuery = client.from('packages').select(legacyPackageSelect).order('created_at', { ascending: false });
+    if (partnerId) legacyQuery = legacyQuery.eq('partner_id', partnerId);
+    if (driverId) legacyQuery = legacyQuery.or(
       `assigned_driver_id.eq.${driverId},and(assigned_driver_id.is.null,status.eq.awaiting_collection)`
     );
+    ({ data, error } = await legacyQuery);
   }
-  const { data, error } = await query;
   if (error) throw error;
   return (data || []).map(packageFromDb);
 }
@@ -136,7 +153,7 @@ export async function createPackages(entries, partnerId) {
     partner_id: partnerId,
     status: 'awaiting_collection',
   }));
-  const { data, error } = await client.from('packages').insert(rows).select('*,partners(name,phone,address,logo_data_url),drivers(name,phone)');
+  const { data, error } = await client.from('packages').insert(rows).select('*,partners(name,phone,address,logo_data_url),assignedDriver:drivers!packages_assigned_driver_id_fkey(name,phone)');
   if (error) throw error;
   return (data || []).map(packageFromDb);
 }
@@ -147,7 +164,7 @@ export async function updatePackage(id, changes) {
     .from('packages')
     .update(packageToDb(changes))
     .eq('id', id)
-    .select('*,partners(name,phone,address,logo_data_url),drivers(name,phone)')
+    .select('*,partners(name,phone,address,logo_data_url),assignedDriver:drivers!packages_assigned_driver_id_fkey(name,phone)')
     .single();
   if (error) throw error;
   return packageFromDb(data);
@@ -448,16 +465,20 @@ export async function loadDriverSettings() {
   if (userError || !userData.user) throw userError || new Error('Sign in first.');
   const { data, error } = await client.from('driver_settings').select('*').eq('user_id', userData.user.id).maybeSingle();
   if (error) throw error;
-  return data || { user_id: userData.user.id, online: false, share_percent: 0 };
+  return data || { user_id: userData.user.id, online: false, share_percent: 0, companion_driver_id: null };
 }
 
 export async function loadDriverRoster() {
   const client = requireClient();
-  const [drivers, settings] = await Promise.all([
+  const [drivers, settingsResult] = await Promise.all([
     client.from('drivers').select('id,user_id,name,phone,active,approval_status').order('name'),
-    client.from('driver_settings').select('user_id,online,online_updated_at,share_percent'),
+    client.from('driver_settings').select('user_id,online,online_updated_at,share_percent,companion_driver_id'),
   ]);
   if (drivers.error) throw drivers.error;
+  let settings = settingsResult;
+  if (settings.error && missingJointDeliverySchema(settings.error)) {
+    settings = await client.from('driver_settings').select('user_id,online,online_updated_at,share_percent');
+  }
   if (settings.error) throw settings.error;
   const byUser = new Map((settings.data || []).map((row) => [row.user_id, row]));
   return (drivers.data || []).map((row) => {
@@ -472,6 +493,7 @@ export async function loadDriverRoster() {
       online: Boolean(setting?.online && hasRecentHeartbeat),
       onlineUpdatedAt,
       sharePercent: Number(setting?.share_percent || 0),
+      companionDriverId: setting?.companion_driver_id || '',
     };
   });
 }

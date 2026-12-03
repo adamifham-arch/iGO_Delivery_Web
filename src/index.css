@@ -8972,3 +8972,38 @@ article.driver-delivery-card .driver-failed-attempt > summary { padding: 4px 0; 
   min-height: 39px;
   padding: 9px 13px;
 }
+.driver-companion-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  align-items: end;
+  gap: 12px 20px;
+  margin: 16px 0 12px;
+  padding: 16px;
+  border: 1px solid #d7e8df;
+  border-radius: 14px;
+  background: #f3faf6;
+}
+.driver-companion-picker p {
+  margin: 5px 0 0;
+  color: #64756c;
+  font-size: 13px;
+}
+.driver-companion-picker label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.driver-companion-picker select {
+  width: 100%;
+  min-height: 42px;
+}
+.driver-companion-picker small {
+  grid-column: 1 / -1;
+  color: #52675b;
+}
+@media (max-width: 620px) {
+  .driver-companion-picker {
+    grid-template-columns: 1fr;
+  }
+}

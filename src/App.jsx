@@ -5614,19 +5614,31 @@ function DriverWorkflowDashboard({
     readDriverWithdrawalRequests().filter((request) => request.driver === driverName)
   );
   const [liveDriverSettings, setLiveDriverSettings] = useState(null);
+  const [driverId, setDriverId] = useState('');
+  const [driverRoster, setDriverRoster] = useState([]);
+  const [companionDriverId, setCompanionDriverId] = useState('');
+  const [savingCompanion, setSavingCompanion] = useState(false);
   const [workflowError, setWorkflowError] = useState('');
   useEffect(() => {
     if (liveMode) {
       let active = true;
-      Promise.all([loadDriverSettings(), loadWithdrawalRequests()]).then(([settings, requests]) => {
+      Promise.all([loadDriverSettings(), loadWithdrawalRequests(), getCurrentDriverId(), loadDriverRoster()]).then(([settings, requests, currentDriverId, roster]) => {
         if (!active) return;
         setLiveDriverSettings(settings);
         setOnline(Boolean(settings.online));
         setRate(Number(settings.share_percent || 0));
         setWithdrawalRequests(requests);
+        setDriverId(currentDriverId);
+        setDriverRoster(roster.filter((driver) => driver.id !== currentDriverId && driver.active && driver.approval_status === 'approved'));
+        setCompanionDriverId(settings.companion_driver_id || '');
       }).catch((error) => active && setWorkflowError(error.message || 'Could not load driver details.'));
       return () => { active = false; };
     }
+    try {
+      const companionByDriver = JSON.parse(localStorage.getItem('igo-driver-companion-v1') || '{}');
+      setCompanionDriverId(companionByDriver[driverName] || '');
+    } catch { setCompanionDriverId(''); }
+    setDriverRoster(['Mohamed Rasheed', 'Ali Naseer', 'Hassan Shareef'].filter((name) => name !== driverName).map((name) => ({ id: name, name })));
     const sync = () =>
       setWithdrawalRequests(
         readDriverWithdrawalRequests().filter((request) => request.driver === driverName)
@@ -5638,7 +5650,11 @@ function DriverWorkflowDashboard({
       window.removeEventListener('storage', sync);
     };
   }, [driverName, liveMode]);
-  const assigned = packages.filter((p) => p.driver === driverName);
+  const isPrimaryRider = (p) => p.driver === driverName || (driverId && p.driverId === driverId);
+  const companionForPackage = (p) => (p.driverId || p.assignedDriverId) ? p.companionDriverId : companionDriverId;
+  const isPackageRider = (p) => isPrimaryRider(p) || (driverId && p.companionDriverId === driverId);
+  const companionNameForPackage = (p) => p.companionDriver || driverRoster.find((rider) => rider.id === companionForPackage(p))?.name || '';
+  const assigned = packages.filter((p) => isPrimaryRider(p) || (driverId && p.companionDriverId === driverId));
   const waiting = packages.filter(
     (p) => !p.driver && !['Delivered', 'Cancelled'].includes(p.status)
   );
@@ -5660,10 +5676,12 @@ function DriverWorkflowDashboard({
   const delivered = assigned.filter((p) => p.status === 'Delivered'); const pendingPickups = active.filter((p) => p.status === 'Pending' && !deferredPickupIds.includes(p.id)); const inDelivery = active.filter((p) => p.status !== 'Pending'); const deferredPending = active.filter((p) => p.status === 'Pending' && deferredPickupIds.includes(p.id)); useEffect(() => { if (routeTab === 'pickup' && pendingPickups.length === 0 && inDelivery.length > 0) setRouteTab('delivery'); }, [routeTab, pendingPickups.length, inDelivery.length]); const routePackages = routeTab === 'delivered' ? delivered : routeTab === 'delivery' ? inDelivery : pendingPickups;
   const useCompactRouteList = routeTab === 'delivery' || routeTab === 'delivered';
   const RoutePackageRow = useCompactRouteList ? 'details' : 'article';
-  const earned = delivered.reduce(
-    (total, p) => total + ((Number(p.fee) || 0) * rate) / 100,
-    0
-  );
+  const earningsForPackage = (p) => {
+    if (driverId && p.companionDriverId === driverId) return Number(p.companionDriverEarnings || 0);
+    if (p.primaryDriverEarnings != null) return Number(p.primaryDriverEarnings || 0);
+    return ((Number(p.fee) || 0) * rate) / 100 / (p.companionDriverId ? 2 : 1);
+  };
+  const earned = delivered.reduce((total, p) => total + earningsForPackage(p), 0);
   const reservedWithdrawal = withdrawalRequests
     .filter((request) => ['pending', 'approved', 'paid'].includes(request.status))
     .reduce((total, request) => total + Number(request.amount || 0), 0);
@@ -5700,6 +5718,29 @@ function DriverWorkflowDashboard({
     const next = [...readDriverWithdrawalRequests(), request];
     saveDriverWithdrawalRequests(next);
     setWithdrawalRequests(next.filter((entry) => entry.driver === driverName));
+  };
+  const changeCompanion = async (nextId) => {
+    const previous = companionDriverId;
+    setCompanionDriverId(nextId);
+    setWorkflowError('');
+    if (!liveMode) {
+      try {
+        const companionByDriver = JSON.parse(localStorage.getItem('igo-driver-companion-v1') || '{}');
+        companionByDriver[driverName] = nextId;
+        localStorage.setItem('igo-driver-companion-v1', JSON.stringify(companionByDriver));
+      } catch {}
+      return;
+    }
+    setSavingCompanion(true);
+    try {
+      const saved = await saveDriverSettings({ companion_driver_id: nextId || null });
+      setLiveDriverSettings(saved);
+    } catch (error) {
+      setCompanionDriverId(previous);
+      setWorkflowError(error.message || 'Could not save the accompanying rider.');
+    } finally {
+      setSavingCompanion(false);
+    }
   };
   const changeOnline = async () => {
     const next = !online;
@@ -5755,7 +5796,7 @@ function DriverWorkflowDashboard({
     }
   };
   const acceptSelected = () => {
-    selected.forEach((id) => onUpdate(id, { driver: driverName }));
+    selected.forEach((id) => onUpdate(id, { driver: driverName, ...(companionDriverId ? { companionDriverId } : {}) }));
     setSelected([]);
   };
   const mapLink = (address) =>
@@ -5774,6 +5815,7 @@ function DriverWorkflowDashboard({
     onUpdate(p.id, {
       status: 'Delivered',
       proofPhoto: proofs[p.id],
+      ...(companionForPackage(p) ? { companionDriverId: companionForPackage(p) } : {}),
       ...(p.codAmount != null ? { codCollectedAmount: Number(p.codAmount) } : {}),
     });
   };
@@ -5825,7 +5867,7 @@ function DriverWorkflowDashboard({
         <article role="button" tabIndex={0} onClick={() => scrollToTask('driver-earnings')} onKeyDown={(event) => handleMetricKeyDown(event, 'driver-earnings')}>
           <span>Earned</span>
           <strong>MVR {earned.toFixed(2)}</strong>
-          <small>Driver share · {rate}% of each delivery fee</small>
+          <small>Solo share · {rate}% · joint delivery is split equally</small>
         </article>
       </div>
       <section id="driver-new-jobs" className="driver-section">
@@ -5925,7 +5967,7 @@ function DriverWorkflowDashboard({
             <button
               type="button"
               className="driver-action"
-              disabled={!online || !selected.length}
+              disabled={!online || !selected.length || savingCompanion}
               onClick={acceptSelected}
             >
               Accept {selected.length || ''} selected package
@@ -5943,6 +5985,19 @@ function DriverWorkflowDashboard({
             <h3>Assigned packages</h3>
           </div>
           <span className="driver-count">{active.length} active</span>
+        </div>
+        <div className="driver-companion-picker">
+          <div>
+            <strong>Riding with another rider?</strong>
+            <p>Your selection stays for future deliveries until you change it.</p>
+          </div>
+          <label>Accompanying rider
+            <select value={companionDriverId} disabled={savingCompanion} onChange={(event) => void changeCompanion(event.target.value)}>
+              <option value="">Delivered alone</option>
+              {driverRoster.map((rider) => <option key={rider.id} value={rider.id}>{rider.name}</option>)}
+            </select>
+          </label>
+          {savingCompanion && <small role="status">Saving rider…</small>}
         </div>
         <div role="tablist" aria-label="Package trip stages" style={{ display: 'flex', gap: 8, margin: '12px 0', flexWrap: 'wrap' }}><button type="button" role="tab" aria-selected={routeTab === 'pickup'} className="secondary-btn" onClick={() => setRouteTab('pickup')}>Pickups ({pendingPickups.length})</button><button type="button" role="tab" aria-selected={routeTab === 'delivery'} className="secondary-btn" onClick={() => setRouteTab('delivery')}>Deliveries ({inDelivery.length})</button><button type="button" role="tab" aria-selected={routeTab === 'delivered'} className="secondary-btn" onClick={() => setRouteTab('delivered')}>Delivered ({delivered.length})</button></div>{routeTab === 'delivery' && pendingPickups.length > 0 && <button type="button" className="secondary-btn" onClick={() => setRouteTab('pickup')}>Return to pickups ({pendingPickups.length})</button>}{routeTab === 'pickup' && inDelivery.length > 0 && <button type="button" className="driver-action" onClick={() => setRouteTab('delivery')}>Start delivery run ({inDelivery.length})</button>}{deferredPending.length > 0 && <button type="button" className="secondary-btn" onClick={() => setDeferredPickupIds([])}>Restore {deferredPending.length} skipped package(s)</button>}{routeTab === 'delivery' && inDelivery.length > 0 && <p className="driver-collected-list-caption">Collected packages · tap a row to view delivery details and actions</p>}{routePackages.length ? (
           <div className={useCompactRouteList ? 'driver-collected-list' : 'driver-delivery-list'}>
@@ -6044,16 +6099,16 @@ function DriverWorkflowDashboard({
                 </div>}
                 <div className="driver-delivery-footer">
                   <span>
-                    Driver pay{' '}
+                    {companionNameForPackage(p) ? `Your share · ${companionNameForPackage(p)}` : 'Your pay'}{' '}
                     <strong>
-                      MVR {(((Number(p.fee) || 0) * rate) / 100).toFixed(2)}
+                      MVR {(((Number(p.fee) || 0) * rate) / (companionForPackage(p) ? 200 : 100)).toFixed(2)}
                     </strong>{' '}
                     <small>
-                      ({rate}% of MVR {p.fee})
+                      ({companionForPackage(p) ? rate / 2 : rate}% of MVR {p.fee}{companionForPackage(p) ? ' · each rider' : ''})
                     </small>
                   </span>
-                  {p.status === 'Pending' && (<><button type="button" className="driver-action" onClick={() => onUpdate(p.id, { status: 'Picked Up', pickedUpAt: new Date().toISOString() })}>Confirm package collected</button><button type="button" className="secondary-btn" onClick={() => setDeferredPickupIds((ids) => ids.includes(p.id) ? ids : [...ids, p.id])}>Leave for next trip</button></>)}
-                  {p.status === 'Picked Up' && (
+                  {isPackageRider(p) && p.status === 'Pending' && (<><button type="button" className="driver-action" onClick={() => onUpdate(p.id, { status: 'Picked Up', pickedUpAt: new Date().toISOString() })}>Confirm package collected</button>{isPrimaryRider(p) && <button type="button" className="secondary-btn" onClick={() => setDeferredPickupIds((ids) => ids.includes(p.id) ? ids : [...ids, p.id])}>Leave for next trip</button>}</>)}
+                  {isPackageRider(p) && p.status === 'Picked Up' && (
                     <button
                       type="button"
                       className="driver-action"
@@ -6064,13 +6119,13 @@ function DriverWorkflowDashboard({
                       Start delivery
                     </button>
                   )}
-                  {p.status === 'Out for Delivery' && p.codAmount != null && (
+                  {isPackageRider(p) && p.status === 'Out for Delivery' && p.codAmount != null && (
                     <label className="cod-toggle cod-driver-confirm">
                       <input type="checkbox" checked={Boolean(codConfirmed[p.id])} onChange={event => setCodConfirmed(current => ({ ...current, [p.id]: event.target.checked }))} />
                       I collected MVR {Number(p.codAmount).toFixed(2)} cash from the customer
                     </label>
                   )}
-                  {p.status === 'Out for Delivery' &&
+                  {isPackageRider(p) && p.status === 'Out for Delivery' &&
                     (p.area === 'Boat' ? (
                       <div>
                         <label>
@@ -6110,6 +6165,7 @@ function DriverWorkflowDashboard({
                           onUpdate(p.id, {
                             status: 'Delivered',
                             deliveredAt: new Date().toISOString(),
+                            ...(companionForPackage(p) ? { companionDriverId: companionForPackage(p) } : {}),
                             ...(p.codAmount != null ? { codCollectedAmount: Number(p.codAmount) } : {}),
                           })
                         }
@@ -6117,7 +6173,7 @@ function DriverWorkflowDashboard({
                         Mark delivered
                       </button>
                     ))}
-                  {p.status === 'Failed Delivery' && (
+                  {isPackageRider(p) && p.status === 'Failed Delivery' && (
                     <button
                       type="button"
                       className="driver-action"
@@ -6131,6 +6187,7 @@ function DriverWorkflowDashboard({
                       Confirm returned to godown
                     </button>
                   )}
+                  {!isPackageRider(p) && p.status !== 'Delivered' && <small>Shared delivery · the assigned rider or accompanying rider can update its status.</small>}
                 </div>
                 {['Pending', 'Picked Up', 'Out for Delivery'].includes(
                   p.status
@@ -6188,8 +6245,8 @@ function DriverWorkflowDashboard({
               {delivered.map((p) => (
                 <article className="driver-delivery-card" key={p.id}>
                   <strong>{p.id} · {p.customer}</strong>
-                  <span>Delivery fee MVR {p.fee} · Driver share {rate}%</span>
-                  <strong>MVR {(((Number(p.fee) || 0) * rate) / 100).toFixed(2)}</strong>
+                  <span>Delivery fee MVR {p.fee} · {p.companionDriver ? `Joint delivery with ${p.companionDriver}` : 'Solo delivery'}</span>
+                  <strong>MVR {earningsForPackage(p).toFixed(2)}</strong>
                 </article>
               ))}
             </div>
@@ -8182,11 +8239,14 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     const deliveredValue = monthDeliveries
       .reduce((sum, delivery) => sum + Number(delivery.fee ?? delivery.delivery_fee ?? 0), 0);
     const driverShareIsComplete = overviewDriverRatesReady && monthDeliveries.every((delivery) =>
-      !delivery.driver || (Object.prototype.hasOwnProperty.call(overviewDriverRates, delivery.driver) && Number.isFinite(Number(overviewDriverRates[delivery.driver])))
+      delivery.primaryDriverEarnings != null || !delivery.driver || (Object.prototype.hasOwnProperty.call(overviewDriverRates, delivery.driver) && Number.isFinite(Number(overviewDriverRates[delivery.driver])))
     );
     const estimatedDriverShares = driverShareIsComplete
       ? monthDeliveries.reduce((sum, delivery) => {
           const fee = Number(delivery.fee ?? delivery.delivery_fee ?? 0);
+          if (delivery.primaryDriverEarnings != null) {
+            return sum + Number(delivery.primaryDriverEarnings || 0) + Number(delivery.companionDriverEarnings || 0);
+          }
           const rate = Number(overviewDriverRates[delivery.driver] || 0);
           return sum + fee * rate / 100;
         }, 0)

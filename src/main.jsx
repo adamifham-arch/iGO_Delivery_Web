@@ -6,7 +6,6 @@ import IgoAssistant from './IgoAssistant.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
-    <IgoAssistant />
+    <><App /><IgoAssistant /></>
   </StrictMode>,
 )

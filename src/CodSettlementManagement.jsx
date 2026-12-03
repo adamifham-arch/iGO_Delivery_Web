@@ -40,7 +40,7 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
       return;
     }
     setPartnerId(id || '');
-    let p = supabase.from('packages').select('id,package_number,partner_id,customer_name,status,cod_amount,cod_collected_amount,cod_collected_at,cod_collected_by,cod_received_by_igo_at,cod_received_by_igo_by,partners(name),drivers(name,user_id)').not('cod_amount', 'is', null).order('created_at', { ascending: false });
+    let p = supabase.from('packages').select('id,package_number,partner_id,customer_name,status,cod_amount,cod_collected_amount,cod_collected_at,cod_collected_by,cod_received_by_igo_at,cod_received_by_igo_by,partners(name),drivers:drivers!packages_assigned_driver_id_fkey(name,user_id)').not('cod_amount', 'is', null).order('created_at', { ascending: false });
     let i = supabase.from('invoices').select('id,partner_id,invoice_number,subtotal,paid_amount,status,created_at').order('created_at', { ascending: false });
     let r = supabase.from('cod_invoice_settlement_requests').select('*,partners(name)').order('requested_at', { ascending: false });
     let c = supabase.from('cod_invoice_settlement_cash_allocations').select('settlement_id,package_id,amount,packages(partner_id)');

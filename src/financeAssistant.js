@@ -57,7 +57,7 @@ export async function getFinanceFacts(ctx,message,request,conversationQuestion=m
   const jobs=[];
   const invoicePromise=ctx.role==='admin'?load('invoices','invoices','id,invoice_number,partner_id,subtotal,paid_amount,status,due_date,generated_at,historical_imported_at'):Promise.resolve(null);
   const partnersPromise=ctx.role==='admin'?load('customer accounts','partners','id,name,approval_status'):Promise.resolve(null);
-  const packagePromise=ctx.role==='admin'?load('COD and commission packages','packages','id,partner_id,assigned_driver_id,status,cod_collected_at,cod_collected_amount,cod_received_by_igo_at,partners(name),drivers(name)'):Promise.resolve(null);
+  const packagePromise=ctx.role==='admin'?load('COD and commission packages','packages','id,partner_id,assigned_driver_id,status,cod_collected_at,cod_collected_amount,cod_received_by_igo_at,partners(name),drivers:drivers!packages_assigned_driver_id_fkey(name)'):Promise.resolve(null);
   const withdrawalPromise=load('rider withdrawals','driver_withdrawal_requests','id,amount,status,requested_at,drivers(name)');
   if(ctx.ledger)jobs.push((async()=>{
     const [accounts,journals]=await Promise.all([load('ledger accounts','igo_ledger_accounts','code,name,account_type,parent_code,is_hidden','code'),load('journals','igo_ledger_journals','id,entry_date,description,source_kind,source_id,lines')]);

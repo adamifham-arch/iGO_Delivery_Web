@@ -10,7 +10,7 @@ const missingJointDeliverySchema = (error) =>
   ['PGRST200', 'PGRST204', '42703'].includes(error?.code)
   || /could not find.*relationship|column .* does not exist/i.test(String(error?.message || ''));
 
-const legacyPackageSelect = '*,partners(name,phone,address,logo_data_url),drivers(name,phone)';
+const legacyPackageSelect = '*,partners(name,phone,address,logo_data_url),drivers:drivers!packages_assigned_driver_id_fkey(name,phone)';
 
 const isMissingWorkspaceAccessFunction = (error, functionName) =>
   error?.code === 'PGRST202'

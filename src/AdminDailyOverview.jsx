@@ -58,7 +58,7 @@ export default function AdminDailyOverview({onNavigate}){
             return {partners,riders,payments,payouts,settlements};
           },
           handover:async()=>{
-            const rows=await allRows(()=>supabase.from('packages').select('id,cod_collected_by,cod_collected_amount,drivers(name,user_id)').eq('status','delivered').not('cod_collected_at','is',null).is('cod_received_by_igo_at',null));
+            const rows=await allRows(()=>supabase.from('packages').select('id,cod_collected_by,cod_collected_amount,drivers:drivers!packages_assigned_driver_id_fkey(name,user_id)').eq('status','delivered').not('cod_collected_at','is',null).is('cod_received_by_igo_at',null));
             const map=new Map();
             rows.forEach(r=>{
               const id=r.cod_collected_by||'unknown';

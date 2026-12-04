@@ -213,7 +213,7 @@ button {
 }
 
 .admin-settings-target {
-  scroll-margin-top: 100px;
+  scroll-margin-top: 50px;
 }
 
 .app[data-theme="night"] .admin-settings-shortcuts {

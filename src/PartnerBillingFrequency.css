@@ -1,5 +1,6 @@
 .ready-partners.partner-billing-compact{gap:6px;margin:0 0 12px;min-width:0}
-.partner-billing-compact h4{font-size:15px;margin:0;line-height:1.3}
+.partner-billing-disclosure>summary{cursor:pointer;font-size:15px;font-weight:700;line-height:1.3}
+.partner-billing-content{display:grid;gap:6px;margin-top:8px;min-width:0}
 .partner-billing-compact .partner-billing-help{font-size:11px;line-height:1.45;padding:0;margin:0 0 3px;border:0}
 .partner-billing-help summary{cursor:pointer;font-weight:500}
 .partner-billing-help p{margin:5px 0}

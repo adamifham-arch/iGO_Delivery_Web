@@ -9223,7 +9223,8 @@ article.driver-rate-card input[type="number"] {
 /* Expandable admin package cards on mobile. */
 @media (max-width: 768px) {
   .package-mobile-row { padding: 0; }
-  .package-mobile-card { border: 0; }
+  .package-mobile-card { border: 0; background: #fff; }
+  .package-mobile-row:nth-child(even) .package-mobile-card { background: #f2f4f6; }
   .package-mobile-summary {
     display: grid;
     gap: 3px;
@@ -9267,3 +9268,6 @@ article.driver-rate-card input[type="number"] {
 }
 .app[data-theme="night"] .package-mobile-expanded { border-color: #334155; }
 .app[data-theme="night"] .package-mobile-expanded dt { color: #aeb8c7; }
+
+.app[data-theme="night"] .package-mobile-card { background: #1e293b; }
+.app[data-theme="night"] .package-mobile-row:nth-child(even) .package-mobile-card { background: #263449; }

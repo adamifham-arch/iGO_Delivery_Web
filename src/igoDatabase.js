@@ -286,7 +286,7 @@ async function financeRows(query) {
 export async function loadFinanceRecords({ workspace = 'Admin', partnerId } = {}) {
   const isAdmin = workspace === 'Admin';
   const client = requireClient();
-  let invoiceQuery = client.from('invoices').select('*,partners(name),invoice_items(id,package_id,amount,packages(package_number,customer_name,customer_phone,address,area,item_description,delivery_fee)),invoice_charges(id,description,amount,created_at)').order('created_at', { ascending: false });
+  let invoiceQuery = client.from('invoices').select('*,partners(name),invoice_items(id,package_id,amount,packages(package_number,partner_tracking_reference,customer_name,customer_phone,address,area,item_description,delivery_fee)),invoice_charges(id,description,amount,created_at)').order('created_at', { ascending: false });
   let paymentQuery = client.from('payments').select('*,partners(name),invoices!payments_target_invoice_id_fkey(invoice_number),payment_allocations(invoice_id,amount,invoices(invoice_number))').order('submitted_at', { ascending: false });
   let creditQuery = client.from('partner_credit_ledger').select('partner_id,amount');
   let codAllocationQuery = client.from('cod_invoice_settlement_invoice_allocations').select('settlement_id,invoice_id,amount,cod_invoice_settlement_requests!inner(partner_id,status,reviewed_at)');
@@ -333,6 +333,7 @@ export async function loadFinanceRecords({ workspace = 'Admin', partnerId } = {}
           id: line.id,
           packageId: line.packages?.package_number ? `IGO-${line.packages.package_number}` : line.package_id,
           packageDbId: line.package_id,
+          partnerTrackingReference: line.packages?.partner_tracking_reference || '',
           customer: line.packages?.customer_name || '',
           area: line.packages?.area || '',
           description: line.packages?.item_description || '',

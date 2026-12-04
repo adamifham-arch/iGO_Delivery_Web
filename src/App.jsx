@@ -48,7 +48,6 @@ import {
   savePaymentAccount,
   loadPartnerLogo,
   savePartnerLogo,
-  saveInvoiceCutoff,
   saveDriverSettings,
   adminUpdateDriverSettings,
   setAccountApproval,
@@ -7277,12 +7276,6 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   const [billing, setBilling] = useState(() => (liveMode ? initialState : readState()));
   const [invoiceChargeDraft, setInvoiceChargeDraft] = useState({ invoiceId: '', description: '', amount: '' });
   const [invoiceChargeSaving, setInvoiceChargeSaving] = useState(false);
-  const [savedInvoiceCutoff, setSavedInvoiceCutoff] = useState(() => (liveMode ? '' : readState().cutoff || ''));
-  const [cutoffSaving, setCutoffSaving] = useState(false);
-  const [cutoffFeedback, setCutoffFeedback] = useState('');
-  const [cutoffFeedbackError, setCutoffFeedbackError] = useState(false);
-  const [invoiceCutoffMixed, setInvoiceCutoffMixed] = useState(false);
-  const cutoffHasUnsavedChanges = billing.cutoff !== savedInvoiceCutoff;
   const [readyPartnerSearch, setReadyPartnerSearch] = useState('');
   const [overviewDriverRates, setOverviewDriverRates] = useState(() => {
     try {
@@ -7345,12 +7338,8 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       if (workspace === 'Partner') setBilling((current) => ({ ...current, invoices: [], payments: [], partnerCredits: {} }));
       const partnerId = workspace === 'Partner' ? await getCurrentPartnerIdOptional() : undefined;
       const records = await loadFinanceRecords({ workspace, partnerId: partnerId || undefined });
-      const loadedCutoff = records.invoiceCutoff == null ? '' : String(records.invoiceCutoff).slice(0, 5);
-      setSavedInvoiceCutoff(loadedCutoff);
-      setInvoiceCutoffMixed(Boolean(records.invoiceCutoffMixed));
       setBilling((current) => ({
         ...current,
-        cutoff: loadedCutoff,
         invoices: records.invoices,
         payments: records.payments,
         partnerCredits: records.partnerCredits,
@@ -8460,37 +8449,6 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       setNotice(error.message || 'Could not save payment account details.');
     }
   };
-  const persistInvoiceCutoff = async (value = billing.cutoff) => {
-    const nextCutoff = String(value || '').trim();
-    if (nextCutoff && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(nextCutoff)) {
-      setCutoffFeedback('Choose a valid daily cutoff time.');
-      setCutoffFeedbackError(true);
-      return;
-    }
-    setCutoffSaving(true);
-    setCutoffFeedback('');
-    setCutoffFeedbackError(false);
-    try {
-      if (liveMode) {
-        await saveInvoiceCutoff(nextCutoff || null);
-      } else {
-        const nextBilling = { ...billing, cutoff: nextCutoff };
-        window.localStorage.setItem(storageKey, JSON.stringify(nextBilling));
-        setBilling(nextBilling);
-      }
-      setBilling((current) => ({ ...current, cutoff: nextCutoff }));
-      setSavedInvoiceCutoff(nextCutoff);
-      setInvoiceCutoffMixed(false);
-      setCutoffFeedback(nextCutoff
-        ? `Daily invoice cutoff saved for all partners: ${nextCutoff} Maldives time.`
-        : 'Daily invoice cutoff removed for all partners. Automatic invoice generation is off; admins can still generate invoices manually.');
-    } catch (error) {
-      setCutoffFeedback(error.message || 'Could not save the invoice cutoff.');
-      setCutoffFeedbackError(true);
-    } finally {
-      setCutoffSaving(false);
-    }
-  };
   const exportFinancialReport = async () => {
     try {
       await downloadFinancialReportWorkbook({
@@ -8741,15 +8699,6 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       {(!sectionOnly || sectionOnly==='invoices') && <section style={panel}>
         <h3>Invoices</h3>{mode === 'management' && !invoiceFilter && <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 14 }}>
-            <div className="invoice-cutoff-controls">
-              <label>Invoice cutoff (Maldives time)
-                <input type="time" step="60" value={billing.cutoff} onChange={(event) => { setCutoffFeedback(''); setCutoffFeedbackError(false); setBilling((current) => ({ ...current, cutoff: event.target.value })); }} aria-label="Daily invoice cutoff time in Maldives time" />
-              </label>
-              <div className="invoice-cutoff-actions">
-                <button type="button" style={buttonStyle} onClick={() => persistInvoiceCutoff()} disabled={cutoffSaving || !billing.cutoff || (!cutoffHasUnsavedChanges && !invoiceCutoffMixed)}>{cutoffSaving ? 'Saving…' : 'Save cutoff'}</button>
-                <button type="button" style={buttonStyle} onClick={() => persistInvoiceCutoff('')} disabled={cutoffSaving || (!savedInvoiceCutoff && !invoiceCutoffMixed)}>{cutoffSaving ? 'Saving…' : 'Remove cutoff'}</button>
-              </div>
-            </div>
             <span>
               Ready to invoice: <strong>{readyPackages.length}</strong> · {money(readyPackages.reduce((sum, packageItem) => sum + Number(packageItem.fee ?? packageItem.delivery_fee ?? 0), 0))}
             </span>
@@ -8764,14 +8713,6 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
             </button>
             {readyPackages.length === 0 && <span style={{ fontSize: 12, color: '#64748b' }}>No delivered packages ready to invoice.</span>}
           </div>
-          <p className={`invoice-cutoff-status${cutoffFeedbackError ? ' is-error' : ''}`} role={cutoffFeedbackError ? 'alert' : 'status'} aria-live="polite">
-            {cutoffFeedback || (cutoffSaving ? 'Saving daily cutoff…' : invoiceCutoffMixed
-              ? 'Partner cutoff settings differ. Saving or removing here will apply the setting to all partners.'
-              : savedInvoiceCutoff
-                ? `Invoice cutoff is saved for all partners at ${savedInvoiceCutoff} Maldives time. Automatic generation follows each partner's billing frequency.`
-                : 'No invoice cutoff is set. Automatic invoice generation is off.')}
-            {!cutoffSaving && !cutoffFeedback && cutoffHasUnsavedChanges && <strong> Unsaved change — save to apply.</strong>}
-          </p>
           {readyPartners.length > 0 && (
             <section className="ready-partners" aria-labelledby="ready-partners-heading">
               <div className="ready-partners-heading">
@@ -8799,7 +8740,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
               </div>
             </section>
           )}
-          {workspace === 'Admin' && liveMode && <PartnerBillingFrequency adminUser={adminUser} cutoffVersion={savedInvoiceCutoff + String(invoiceCutoffMixed)} />}
+          {workspace === 'Admin' && liveMode && <PartnerBillingFrequency adminUser={adminUser} />}
         {!adminUser&&liveMode&&<form onSubmit={signInAdmin} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,alignItems:"end",marginBottom:12}}><label>Admin email<input type="email" autoComplete="username" required value={authEmail} onChange={(e)=>setAuthEmail(e.target.value)}/></label><label>Admin password<input type="password" autoComplete="current-password" required value={authPassword} onChange={(e)=>setAuthPassword(e.target.value)}/></label><button style={buttonStyle} type="submit" disabled={liveBusy}>{liveBusy?"Working…":"Sign in as admin"}</button></form>}{liveError&&<p role="alert" style={{color:"#8a2d2d"}}>{liveError}</p>}{liveMessage&&<p role="status">{liveMessage}</p>}</>}
         <PartnerInvoiceLedger
           invoices={billing.invoices}

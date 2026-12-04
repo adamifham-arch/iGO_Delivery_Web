@@ -3170,7 +3170,7 @@ function MainApp() {
               </form>
             </div>
           )}
-          <div className="eyebrow" style={page === 'User Management' ? { fontSize: 9, letterSpacing: 1.4, lineHeight: 1 } : undefined}>
+          <div className="eyebrow" style={['User Management', 'Packages'].includes(page) ? { fontSize: 9, letterSpacing: 1.4, lineHeight: 1 } : undefined}>
             {workspace === 'Finance' ? 'FINANCE WORKSPACE' : workspace === 'Admin'
               ? 'OPERATIONS WORKSPACE'
               : workspace === 'Staff'
@@ -3179,8 +3179,8 @@ function MainApp() {
               ? 'DRIVER WORKSPACE'
               : 'PARTNER WORKSPACE'}
           </div>
-          <h1 id="workspace-page-heading" tabIndex={-1} style={page === 'User Management' ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
-          <p className="subtitle" style={page === 'User Management' ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
+          <h1 id="workspace-page-heading" tabIndex={-1} style={['User Management', 'Packages'].includes(page) ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
+          <p className="subtitle" style={['User Management', 'Packages'].includes(page) ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
             {workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
               ? 'Admin workspace.'
               : workspace === 'Driver'
@@ -3885,7 +3885,7 @@ function MainApp() {
 
           {page === 'Packages' && (
             <>
-              <div className="toolbar">
+              <div className="toolbar package-page-toolbar">
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}

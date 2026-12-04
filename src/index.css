@@ -9166,3 +9166,53 @@ article.driver-rate-card input[type="number"] {
   #user-management #partner-delivery-pricing { padding: 11px !important; }
   #user-management .driver-section { padding: 10px !important; }
 }
+
+
+/* Compact Packages heading and filters, especially on narrow screens. */
+.package-page-toolbar {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.package-page-toolbar input { min-height: 42px; }
+.package-page-toolbar .primary-btn {
+  min-height: 42px;
+  padding: 9px 14px;
+  white-space: nowrap;
+}
+.package-filter-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 8px;
+  font-size: 11px;
+}
+.package-filter-bar > label { white-space: nowrap; }
+.package-filter-bar select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 38px;
+  padding: 8px 9px;
+  font-size: 12px;
+}
+.package-filter-bar > span {
+  grid-column: 1 / -1;
+  padding-left: 2px;
+  font-size: 11px;
+}
+@media (max-width: 500px) {
+  .package-page-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px;
+    margin: 6px 0 8px;
+  }
+  .package-page-toolbar .primary-btn {
+    min-width: 92px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+  .package-filter-bar { gap: 4px 6px; }
+}

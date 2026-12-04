@@ -4604,17 +4604,18 @@ function ManagedIgoAccounts() {
   });
 
   return (
-    <section className="card managed-account-panel" style={{ marginBottom: '1.25rem', padding: 20 }}>
+    <section className="card managed-account-panel" style={{ marginBottom: 0, padding: 14 }}>
       <div className="ops-heading">
         <div>
           <h2>User accounts</h2>
-          <p>Find partners, riders, and admins. Suspend or restore partner and rider access.</p>
+          <p style={{ margin: '2px 0 0', fontSize: 12 }}>Manage partner, rider, and admin accounts.</p>
         </div>
-        <button type="button" className="secondary-btn" onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
+        <button type="button" className="secondary-btn" style={{ padding: '8px 12px', minHeight: 38 }} onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
-      <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap', margin: '12px 0' }}>
-        <label style={{ flex: '1 1 220px' }}>Search accounts
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', alignItems: 'end', gap: 8, margin: '8px 0' }}>
+        <label style={{ minWidth: 0, fontSize: 12 }}>Search accounts
           <input
+            style={{ marginTop: 4, minHeight: 40, padding: '8px 10px' }}
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -4622,13 +4623,13 @@ function ManagedIgoAccounts() {
             aria-label="Search partner, rider, and admin accounts by name, phone, or email"
           />
         </label>
-        <label>Show status<select value={filter} onChange={(event) => setFilter(event.target.value)}>
+        <label style={{ minWidth: 0, fontSize: 12 }}>Status<select style={{ marginTop: 4, minHeight: 40, padding: '8px 10px' }} value={filter} onChange={(event) => setFilter(event.target.value)}>
           <option value="all">All</option>
           <option value="approved">Approved</option>
           <option value="suspended">Suspended</option>
         </select></label>
       </div>
-      <div role="group" aria-label="Quick filter by account type" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+      <div role="group" aria-label="Quick filter by account type" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
         {[
           ['all', 'All'],
           ['partners', 'Partners'],
@@ -4640,6 +4641,7 @@ function ManagedIgoAccounts() {
             type="button"
             className={typeFilter === value ? 'primary-btn' : 'secondary-btn'}
             aria-pressed={typeFilter === value}
+            style={{ padding: '7px 11px', fontSize: 12, minHeight: 36 }}
             onClick={() => setTypeFilter(value)}
           >{label}</button>
         ))}

@@ -3442,7 +3442,7 @@ function MainApp() {
                   View packages
                 </button>
               </div>
-              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} />
+              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} />
             </>
           )}
 
@@ -5459,7 +5459,7 @@ function TrackingLinkActions({ token, phone }) {
   </div>;
 }
 
-function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds = [], onEditPackage }) {
+function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds = [], onEditPackage, partnerPricing = null }) {
   const [page, setPage] = useState(1);
   const [now, setNow] = useState(Date.now());
   const [editingId, setEditingId] = useState('');
@@ -5488,7 +5488,7 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
       customer: p.customer || '', phone: p.phone || '', address: p.address || '',
       boatName: p.boatName || '', boatLocation: p.boatLocation || '',
       departureTime: p.departureTime || '', landmark: p.landmark || '',
-      item: p.item || '', notes: p.notes || '',
+      item: p.item || '', notes: p.notes || '', packageSize: p.packageSize || '',
     });
   };
   const saveEdit = async event => {
@@ -5509,6 +5509,10 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
         boatName: editDraft.boatName.trim(),
         boatLocation: editDraft.boatLocation.trim(),
         departureTime: editDraft.departureTime.trim(),
+      } : {}),
+      ...(partnerPricing?.pricingMode === 'package_size' ? {
+        packageSize: editDraft.packageSize,
+        fee: Number(partnerPricing.packageSizeRates?.[editDraft.packageSize] || 0),
       } : {}),
     };
     try {
@@ -5576,6 +5580,7 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
                   <label>Delivery address<input required value={editDraft.address} onChange={e => setEditDraft(d => ({ ...d, address: e.target.value }))} /></label>
                   <label>Landmark<input value={editDraft.landmark} onChange={e => setEditDraft(d => ({ ...d, landmark: e.target.value }))} /></label>
                 </>}
+                {partnerPricing?.pricingMode === 'package_size' && <label>Package size *<select required value={editDraft.packageSize} onChange={e => setEditDraft(d => ({ ...d, packageSize: e.target.value }))}><option value="">Choose package size</option>{Object.entries(packageSizeLabels).filter(([size]) => Number(partnerPricing.packageSizeRates?.[size]) > 0).map(([size, label]) => <option key={size} value={size}>{label} · MVR {partnerPricing.packageSizeRates[size]}</option>)}</select></label>}
                 <label>Package description<input value={editDraft.item} onChange={e => setEditDraft(d => ({ ...d, item: e.target.value }))} /></label>
                 <label>Delivery instructions<textarea rows="2" value={editDraft.notes} onChange={e => setEditDraft(d => ({ ...d, notes: e.target.value }))} /></label>
                 {editError && <small role="alert">{editError}</small>}
@@ -5583,7 +5588,7 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
                   <button type="submit" className="primary-btn" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
                   <button type="button" className="secondary-btn" disabled={saving} onClick={() => { setEditingId(''); setEditDraft(null); }}>Cancel</button>
                 </div>
-                <small>Only recipient and package details can be changed. The delivery fee and status stay the same.</small>
+                <small>{partnerPricing?.pricingMode === 'package_size' ? 'Changing package size recalculates the delivery fee using the partner rate.' : 'Only recipient and package details can be changed. The delivery fee and status stay the same.'}</small>
               </form>
             ) : (
               <div className="partner-package-edit-availability">
@@ -5605,14 +5610,14 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
   );
 }
 
-function PackageTable({ packages, partnerView = false, showCod = !partnerView, invoicedPackageIds = [], onEditPackage }) {
+function PackageTable({ packages, partnerView = false, showCod = !partnerView, invoicedPackageIds = [], onEditPackage, partnerPricing = null }) {
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   useEffect(() => setPage(1), [packages]);
-  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} invoicedPackageIds={invoicedPackageIds} onEditPackage={onEditPackage} />;
+  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} invoicedPackageIds={invoicedPackageIds} onEditPackage={onEditPackage} partnerPricing={partnerPricing} />;
   return (
     <div className="table-wrap">
       <table className="package-desktop-table">

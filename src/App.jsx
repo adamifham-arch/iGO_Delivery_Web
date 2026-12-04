@@ -4605,11 +4605,8 @@ function ManagedIgoAccounts() {
 
   return (
     <section className="card managed-account-panel" style={{ marginBottom: 0, padding: 14 }}>
-      <div className="ops-heading">
-        <div>
-          <h2>User accounts</h2>
-          <p style={{ margin: '2px 0 0', fontSize: 12 }}>Manage partner, rider, and admin accounts.</p>
-        </div>
+      <div className="ops-heading managed-account-heading" style={{ margin: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <h2>User accounts</h2>
         <button type="button" className="secondary-btn" style={{ padding: '8px 12px', minHeight: 38 }} onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', alignItems: 'end', gap: 8, margin: '8px 0' }}>

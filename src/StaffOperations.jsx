@@ -23,7 +23,7 @@ async function loadAllPackageRows(makeQuery) {
   }
 }
 
-export function StaffOperations({ user, profile, isOwner = false, view = 'all' }) {
+export function StaffOperations({ user, profile, isOwner = false, view = 'all', financeSection = 'all' }) {
   const showOperations = ['all', 'operations', 'staff'].includes(view);
   const showFinance = ['all', 'finance'].includes(view);
   const showPeople = ['all', 'people', 'staff'].includes(view);
@@ -312,12 +312,12 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       </div>}
     </section>}
 
-    {showFinance && (canRequest || canViewPaymentStatus) && <nav aria-label="Finance payment sections" style={financeTabsStyle}>
+    {showFinance && financeSection === 'all' && (canRequest || canViewPaymentStatus) && <nav aria-label="Finance payment sections" style={financeTabsStyle}>
       {canRequest && <button type="button" style={financeTabButton(activeFinanceTab === 'request')} aria-pressed={activeFinanceTab === 'request'} onClick={() => setFinanceTab('request')}>Request a payment</button>}
       {canViewPaymentStatus && <button type="button" style={financeTabButton(activeFinanceTab === 'status')} aria-pressed={activeFinanceTab === 'status'} onClick={() => setFinanceTab('status')}>Payment status</button>}
     </nav>}
 
-    {showFinance && canRequest && activeFinanceTab === 'request' && <section style={card}>
+    {showFinance && canRequest && (financeSection === 'all' ? activeFinanceTab === 'request' : financeSection === 'request') && <section style={card}>
       <h3>Request a payment</h3>
       <form onSubmit={submitRequest} className="finance-expense-form">
         <label>Department<select required value={draft.departmentId} onChange={(event) => setDraft({ ...draft, departmentId: event.target.value })}><option value="">Choose department</option>{departments.filter((department) => department.active && (isOwner || roles.has('people_manager') || assignments.some((item) => item.department_id === department.id))).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
@@ -330,7 +330,7 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       </form>
     </section>}
 
-    {showFinance && canViewPaymentStatus && activeFinanceTab === 'status' && <section id="staff-payment-status" style={card}>
+    {showFinance && canViewPaymentStatus && (financeSection === 'all' ? activeFinanceTab === 'status' : financeSection === 'status') && <section id="staff-payment-status" style={card}>
       <div className="staff-payment-status-heading">
         <div><h3>Payment status</h3><p>Finance can review requests. Payment officers see finance-approved payouts only.</p></div>
         <button type="button" onClick={() => void refresh()}>Refresh</button>

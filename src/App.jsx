@@ -3442,7 +3442,7 @@ function MainApp() {
                   View packages
                 </button>
               </div>
-              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} />
+              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} />
             </>
           )}
 
@@ -3959,7 +3959,7 @@ function MainApp() {
                 </select>
                 <span aria-live="polite">{filtered.length} package(s)</span>
               </div>
-              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} />
+              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} />
             </>
           )}
 
@@ -5459,13 +5459,68 @@ function TrackingLinkActions({ token, phone }) {
   </div>;
 }
 
-function PartnerPackageDetails({ packages, showCod = false }) {
+function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds = [], onEditPackage }) {
   const [page, setPage] = useState(1);
+  const [now, setNow] = useState(Date.now());
+  const [editingId, setEditingId] = useState('');
+  const [editDraft, setEditDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   useEffect(() => setPage(1), [packages]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const canEdit = p => {
+    const created = Date.parse(p.createdAt || p.created_at || '');
+    return Boolean(onEditPackage && p.dbId && p.status === 'Pending' && !p.assignedDriverId
+      && !invoicedPackageIds.includes(String(p.id)) && Number.isFinite(created)
+      && now >= created && now - created <= 10 * 60 * 1000);
+  };
+  const beginEdit = p => {
+    setEditingId(String(p.dbId));
+    setEditError('');
+    setEditDraft({
+      customer: p.customer || '', phone: p.phone || '', address: p.address || '',
+      boatName: p.boatName || '', boatLocation: p.boatLocation || '',
+      departureTime: p.departureTime || '', landmark: p.landmark || '',
+      item: p.item || '', notes: p.notes || '',
+    });
+  };
+  const saveEdit = async event => {
+    event.preventDefault();
+    if (!editDraft) return;
+    const p = packages.find(item => String(item.dbId) === editingId);
+    if (!p) return;
+    setSaving(true);
+    setEditError('');
+    const changes = {
+      customer: editDraft.customer.trim(),
+      phone: editDraft.phone.trim().replace(/^\\+960[\\s-]*/, '').replace(/[\\s-]/g, ''),
+      address: p.area === 'Boat' ? editDraft.boatName.trim() : editDraft.address.trim(),
+      item: editDraft.item.trim(),
+      notes: editDraft.notes.trim(),
+      landmark: p.area === 'Boat' ? p.landmark || '' : editDraft.landmark.trim(),
+      ...(p.area === 'Boat' ? {
+        boatName: editDraft.boatName.trim(),
+        boatLocation: editDraft.boatLocation.trim(),
+        departureTime: editDraft.departureTime.trim(),
+      } : {}),
+    };
+    try {
+      const saved = await onEditPackage(p.id, changes);
+      if (saved) { setEditingId(''); setEditDraft(null); }
+      else setEditError('Could not save the changes. Please try again.');
+    } catch (error) {
+      setEditError(error.message || 'Could not save the changes.');
+    } finally {
+      setSaving(false);
+    }
+  };
   if (!packages.length) return <p className="empty">No packages found.</p>;
   return (
     <>
@@ -5507,11 +5562,39 @@ function PartnerPackageDetails({ packages, showCod = false }) {
               {p.failureReason && <div className="partner-package-wide"><dt>Failed delivery reason</dt><dd>{p.failureReason}</dd></div>}
               {p.proofOfDeliveryPath && <div className="partner-package-wide"><dt>Proof of delivery</dt><dd><PackageProofLink path={p.proofOfDeliveryPath} /></dd></div>}
             </dl>
+            {canEdit(p) && (editingId === String(p.dbId) && editDraft ? (
+              <form className="partner-package-edit-form" onSubmit={saveEdit}>
+                <strong>Edit package details</strong>
+                <label>Recipient name<input required maxLength={100} value={editDraft.customer} onChange={e => setEditDraft(d => ({ ...d, customer: e.target.value }))} /></label>
+                <label>Recipient phone<input required type="tel" inputMode="numeric" pattern="[79][0-9]{6}" title="Enter a 7-digit Maldives mobile number." value={editDraft.phone} onChange={e => setEditDraft(d => ({ ...d, phone: e.target.value }))} /></label>
+                {p.area === 'Boat' ? <>
+                  <label>Boat name<input required value={editDraft.boatName} onChange={e => setEditDraft(d => ({ ...d, boatName: e.target.value }))} /></label>
+                  <label>Boat location<input value={editDraft.boatLocation} onChange={e => setEditDraft(d => ({ ...d, boatLocation: e.target.value }))} /></label>
+                  <label>Departure time<input type="time" value={editDraft.departureTime} onChange={e => setEditDraft(d => ({ ...d, departureTime: e.target.value }))} /></label>
+                </> : <>
+                  <label>Delivery address<input required value={editDraft.address} onChange={e => setEditDraft(d => ({ ...d, address: e.target.value }))} /></label>
+                  <label>Landmark<input value={editDraft.landmark} onChange={e => setEditDraft(d => ({ ...d, landmark: e.target.value }))} /></label>
+                </>}
+                <label>Package description<input value={editDraft.item} onChange={e => setEditDraft(d => ({ ...d, item: e.target.value }))} /></label>
+                <label>Delivery instructions<textarea rows="2" value={editDraft.notes} onChange={e => setEditDraft(d => ({ ...d, notes: e.target.value }))} /></label>
+                {editError && <small role="alert">{editError}</small>}
+                <div className="partner-package-edit-actions">
+                  <button type="submit" className="primary-btn" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+                  <button type="button" className="secondary-btn" disabled={saving} onClick={() => { setEditingId(''); setEditDraft(null); }}>Cancel</button>
+                </div>
+                <small>Only recipient and package details can be changed. The delivery fee and status stay the same.</small>
+              </form>
+            ) : (
+              <div className="partner-package-edit-availability">
+                <button type="button" className="secondary-btn" onClick={() => beginEdit(p)}>Edit package</button>
+                <small>You can edit for 10 minutes after registration while the package is pending and unassigned.</small>
+              </div>
+            ))}
           </div>
         </details>
       ))}
     </div>
-    {packages.length > pageSize && <div className="package-list-pagination" aria-label="Package list pagination">
+    {packages.length > pageSize && <div className="package-list-pagination" aria-label="Partner package pagination">
       <button type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
       <span>Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, packages.length)} of {packages.length} · page {currentPage} of {pageCount}</span>
       <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
@@ -5520,14 +5603,14 @@ function PartnerPackageDetails({ packages, showCod = false }) {
   );
 }
 
-function PackageTable({ packages, partnerView = false, showCod = !partnerView }) {
+function PackageTable({ packages, partnerView = false, showCod = !partnerView, invoicedPackageIds = [], onEditPackage }) {
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   useEffect(() => setPage(1), [packages]);
-  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} />;
+  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} invoicedPackageIds={invoicedPackageIds} onEditPackage={onEditPackage} />;
   return (
     <div className="table-wrap">
       <table className="package-desktop-table">

@@ -662,13 +662,9 @@ function MainApp() {
   const [activeUserManagementTab, setActiveUserManagementTab] = useState('admin-team-settings');
   const userManagementTabsRef = useRef(null);
   const userManagementTouchStartRef = useRef(null);
+  const userManagementSwipeOccurredRef = useRef(false);
   const handleUserManagementPointerDown = (event) => {
-    if (event.pointerType !== 'touch') return;
-    const target = event.target;
-    if (!target.closest?.('[role="tab"]') && target.closest?.('input, textarea, select, button, a, [contenteditable="true"]')) {
-      userManagementTouchStartRef.current = null;
-      return;
-    }
+    if (event.pointerType !== 'touch' || event.target.closest?.('[contenteditable="true"]')) return;
     userManagementTouchStartRef.current = { x: event.clientX, y: event.clientY };
   };
   const handleUserManagementPointerUp = (event) => {
@@ -683,13 +679,23 @@ function MainApp() {
     const nextIndex = dx < 0 ? current + 1 : current - 1;
     const nextTab = tabs[nextIndex];
     if (!nextTab?.dataset.target) return;
+    userManagementSwipeOccurredRef.current = true;
+    window.setTimeout(() => { userManagementSwipeOccurredRef.current = false; }, 400);
+    document.activeElement?.blur?.();
     setActiveUserManagementTab(nextTab.dataset.target);
     nextTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  };
+  const handleUserManagementClickCapture = (event) => {
+    if (!userManagementSwipeOccurredRef.current || event.detail === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    userManagementSwipeOccurredRef.current = false;
   };
   const userManagementSwipeProps = {
     onPointerDown: handleUserManagementPointerDown,
     onPointerUp: handleUserManagementPointerUp,
     onPointerCancel: () => { userManagementTouchStartRef.current = null; },
+    onClickCapture: handleUserManagementClickCapture,
   };
   const [notificationScrollRequest, setNotificationScrollRequest] = useState(null);
   const [workspace, setWorkspace] = useState(() => readSavedIgoNavigation()?.workspace || 'Partner');

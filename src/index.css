@@ -9216,3 +9216,52 @@ article.driver-rate-card input[type="number"] {
   }
   .package-filter-bar { gap: 4px 6px; }
 }
+
+
+/* Expandable admin package cards on mobile. */
+@media (max-width: 768px) {
+  .package-mobile-row { padding: 0; }
+  .package-mobile-card { border: 0; }
+  .package-mobile-summary {
+    display: grid;
+    gap: 3px;
+    padding: 11px 12px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .package-mobile-summary::-webkit-details-marker { display: none; }
+  .package-mobile-summary:focus-visible {
+    outline: 2px solid #a2860c;
+    outline-offset: -2px;
+  }
+  .package-mobile-heading { align-items: center; }
+  .package-mobile-chevron {
+    color: #747b85;
+    font-size: 17px;
+    line-height: 1;
+    transition: transform .15s ease;
+  }
+  .package-mobile-card[open] .package-mobile-chevron { transform: rotate(180deg); }
+  .package-mobile-expanded {
+    display: grid;
+    gap: 7px;
+    margin: 0;
+    padding: 9px 12px 12px;
+    border-top: 1px solid #eff0f2;
+    font-size: 11px;
+  }
+  .package-mobile-expanded > div {
+    display: grid;
+    grid-template-columns: minmax(92px, .7fr) minmax(0, 1.3fr);
+    gap: 8px;
+  }
+  .package-mobile-expanded dt { color: #777d86; }
+  .package-mobile-expanded dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .package-mobile-expanded a { color: #17634b; }
+}
+.app[data-theme="night"] .package-mobile-expanded { border-color: #334155; }
+.app[data-theme="night"] .package-mobile-expanded dt { color: #aeb8c7; }

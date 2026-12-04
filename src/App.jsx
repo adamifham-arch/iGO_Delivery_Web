@@ -5570,28 +5570,46 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
         >
           {visiblePackages.map((p) => (
             <li className="package-mobile-row" key={p.id}>
-              <div className="package-mobile-heading">
-                <strong>{p.id}</strong>
-                <span className={`status status-${statusClass(p.status)}`}>
-                  {p.status}
-                </span>
-              </div>
-              <div className="package-mobile-contact">
-                <span>Added · {formatPackageAddedAt(p.createdAt || p.created_at)}</span>
-                <span>Registered by · {p.registeredBy || 'Not recorded'}</span>
-              </div>
-              <div className="package-mobile-details">
-                <strong>{p.customer}</strong>
-                <span>Delivery fee MVR {p.fee}</span>
-              </div>
-              {p.codAmount != null && <div className="package-mobile-contact"><span className="cod-status">COD MVR {Number(p.codAmount).toFixed(2)} · {p.codCollectedAt ? 'Cash collected' : 'To collect'}</span></div>}
-              <div className="package-mobile-contact">
-                <span>Partner · {p.partnerName || p.partner || 'Partner not linked'}</span>
-              </div>
-              <div className="package-mobile-contact">
-                <a href={`tel:${p.phone}`}>{p.phone}</a>
-                <span>{p.area}</span>
-              </div>
+              <details className="package-mobile-card">
+                <summary className="package-mobile-summary">
+                  <div className="package-mobile-heading">
+                    <strong>{p.id}{p.trackingReference && <> · {p.trackingReference}</>}</strong>
+                    <span className={`status status-${statusClass(p.status)}`}>{p.status}</span>
+                    <span className="package-mobile-chevron" aria-hidden="true">⌄</span>
+                  </div>
+                  <div className="package-mobile-contact">
+                    <span>Added · {formatPackageAddedAt(p.createdAt || p.created_at)}</span>
+                    <span>Registered by · {p.registeredBy || 'Not recorded'}</span>
+                  </div>
+                  <div className="package-mobile-details">
+                    <strong>{p.customer || 'Customer not recorded'}</strong>
+                    <span>Delivery fee MVR {p.fee}</span>
+                  </div>
+                  <div className="package-mobile-contact">
+                    <span>Partner · {p.partnerName || p.partner || 'Partner not linked'}</span>
+                    <span>{p.area}</span>
+                  </div>
+                </summary>
+                <dl className="package-mobile-expanded">
+                  <div><dt>Customer phone</dt><dd>{p.phone ? <a href={`tel:${p.phone}`}>{p.phone}</a> : 'Not recorded'}</dd></div>
+                  <div><dt>Delivery address</dt><dd>{p.area === 'Boat' ? p.boatName || p.address || 'Not recorded' : p.address || 'Not recorded'}</dd></div>
+                  {p.routeFrom && <div><dt>From location</dt><dd>{p.routeFrom}</dd></div>}
+                  {p.packageSize && <div><dt>Package size</dt><dd>{packageSizeLabels[p.packageSize] || p.packageSize}</dd></div>}
+                  {p.item && <div><dt>Package description</dt><dd>{p.item}</dd></div>}
+                  {p.driver && <div><dt>Assigned driver</dt><dd>{p.driver}</dd></div>}
+                  {p.area === 'Boat' && <>
+                    <div><dt>Boat location</dt><dd>{p.boatLocation || 'Not provided'}</dd></div>
+                    <div><dt>Departure time</dt><dd>{p.departureTime || 'Not provided'}</dd></div>
+                  </>}
+                  {p.landmark && <div><dt>Landmark</dt><dd>{p.landmark}</dd></div>}
+                  {p.notes && <div><dt>Delivery instructions</dt><dd>{p.notes}</dd></div>}
+                  {p.codAmount != null && <div><dt>Cash on delivery</dt><dd>MVR {Number(p.codAmount).toFixed(2)} · {p.codCollectedAt ? 'Cash collected' : 'To collect'}</dd></div>}
+                  {p.pickedUpAt && <div><dt>Picked up</dt><dd>{formatPackageAddedAt(p.pickedUpAt)}</dd></div>}
+                  {p.deliveredAt && <div><dt>Delivered</dt><dd>{formatPackageAddedAt(p.deliveredAt)}</dd></div>}
+                  {p.failureReason && <div><dt>Failed delivery reason</dt><dd>{p.failureReason}</dd></div>}
+                  {p.proofOfDeliveryPath && <div><dt>Proof of delivery</dt><dd><PackageProofLink path={p.proofOfDeliveryPath} /></dd></div>}
+                </dl>
+              </details>
             </li>
           ))}
         </ul>

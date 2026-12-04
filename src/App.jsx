@@ -4058,7 +4058,7 @@ function MainApp() {
           <span aria-hidden="true">←</span> Back
         </button>
       )}
-      {showGoToTop && (
+      {showGoToTop && workspace !== 'Finance' && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}

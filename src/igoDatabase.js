@@ -65,6 +65,7 @@ export function packageFromDb(row) {
     customer: row.customer_name,
     phone: row.customer_phone,
     trackingReference: row.partner_tracking_reference || '',
+    registeredBy: row.registered_by || '',
     address: row.address,
     area: row.area,
     routeFrom: row.route_from_area || '',

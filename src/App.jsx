@@ -5471,6 +5471,7 @@ function PartnerPackageDetails({ packages, showCod = false }) {
               <strong>{p.id}{p.trackingReference && <> · {p.trackingReference}</>}</strong>
               <span>{p.customer || 'Customer not recorded'}</span>
               <span className="partner-package-date">{formatPackageAddedAt(p.createdAt || p.created_at)}</span>
+              <span className="partner-package-date">Registered by · {p.registeredBy || 'Not recorded'}</span>
             </div>
             <div className="partner-package-meta">
               <span className={'status status-' + statusClass(p.status)}>{p.status}</span>
@@ -5528,6 +5529,7 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
           <tr>
             <th>Package ID</th>
             <th>Added</th>
+            <th>Registered by</th>
             <th>Customer</th>
             <th>Partner</th>
             <th>Phone</th>
@@ -5544,6 +5546,7 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
                 <strong>{p.id}</strong>
               </td>
               <td><time dateTime={p.createdAt || p.created_at || undefined}>{formatPackageAddedAt(p.createdAt || p.created_at)}</time></td>
+              <td>{p.registeredBy || 'Not recorded'}</td>
               <td>{p.customer}</td>
               <td>{p.partnerName || p.partner || 'Partner not linked'}</td>
               <td>{p.phone}</td>
@@ -5575,6 +5578,7 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView })
               </div>
               <div className="package-mobile-contact">
                 <span>Added · {formatPackageAddedAt(p.createdAt || p.created_at)}</span>
+                <span>Registered by · {p.registeredBy || 'Not recorded'}</span>
               </div>
               <div className="package-mobile-details">
                 <strong>{p.customer}</strong>

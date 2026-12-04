@@ -168,6 +168,9 @@ button {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
   padding: 0 2px;
   margin-top: 6px;
   border-bottom: 1px solid var(--line, #d7dce5);
@@ -182,6 +185,7 @@ button {
 
 .admin-settings-shortcuts button {
   flex: 0 0 auto;
+  scroll-snap-align: start;
   padding: 8px 11px;
   border: 0;
   border-bottom: 2px solid transparent;

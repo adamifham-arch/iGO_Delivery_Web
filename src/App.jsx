@@ -4976,15 +4976,21 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
       : p.status === value);
   const count = (value) =>
     packages.filter((p) => matchesFilter(p, value)).length;
-  const filtered = packages.filter(
-    (p) =>
-      matchesFilter(p, filter) &&
+  const packageSearch = query.trim().toLowerCase();
+  const referenceRange = packageSearch.match(/(?:[a-z]+\\s*)?0*(\\d{1,4})\\s*[-–]\\s*(?:[a-z]+\\s*)?0*(\\d{1,4})/i);
+  const referenceNumberQuery = packageSearch.match(/[a-z]+\\s*[/\\s-]*0*(\\d{1,6})/i);
+  const filtered = packages.filter((p) => {
+    const referenceNumber = Number(String(p.trackingReference || '').replace(/\\D/g, ''));
+    const textMatch = [p.id, p.packageNumber, p.trackingReference, p.partnerName, p.customer, p.phone, p.address, p.area, p.boatName, p.driver]
+      .join(' ')
+      .toLowerCase()
+      .includes(packageSearch);
+    const rangeMatch = referenceRange && referenceNumber >= Number(referenceRange[1]) && referenceNumber <= Number(referenceRange[2]);
+    const normalizedReferenceMatch = referenceNumberQuery && referenceNumber === Number(referenceNumberQuery[1]);
+    return matchesFilter(p, filter) &&
       (area === 'All' || p.area === area) &&
-      [p.id, p.packageNumber, p.trackingReference, p.partnerName, p.customer, p.phone, p.address, p.area, p.boatName, p.driver]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
-  );
+      (textMatch || rangeMatch || normalizedReferenceMatch);
+  });
   const packagePageSize = 25;
   const packagePageCount = Math.max(1, Math.ceil(filtered.length / packagePageSize));
   const currentPackagePage = Math.min(packagePage, packagePageCount);

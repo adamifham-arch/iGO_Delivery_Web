@@ -157,7 +157,7 @@ begin
     reference_number,transfer_date,note,receipt_path,status,verified_by,verified_at
   ) values (
     p_partner_id,null,p_invoice_ids,p_amount,p_amount,p_payment_method,
-    nullif(pg_catalog.btrim(coalesce(p_reference,'')),''),
+    coalesce(nullif(pg_catalog.btrim(coalesce(p_reference,'')),''),'Staff recorded payment'),
     coalesce(p_transfer_date,(pg_catalog.now() at time zone 'Indian/Maldives')::date),
     'Recorded by staff from external payment slip',
     p_receipt_path,'confirmed',auth.uid(),pg_catalog.now()

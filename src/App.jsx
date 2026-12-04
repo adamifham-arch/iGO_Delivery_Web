@@ -7387,7 +7387,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   const financeSwipeStart = useRef(null);
   const startFinanceSwipe = (event) => {
     const touch = event.touches?.[0];
-    const excluded = event.target?.closest?.('nav[aria-label="Finance sections"], button, a, input, textarea, select, label, summary, details, table, [contenteditable="true"], .igo-ledger-scroll, .ready-partners-table-wrap, .accounting-table, .finance-report-table-wrap');
+    const excluded = event.target?.closest?.('nav[aria-label="Finance sections"], button, a, summary, details, table, [contenteditable="true"], .igo-ledger-scroll, .ready-partners-table-wrap, .accounting-table, .finance-report-table-wrap');
     if (!touch || event.touches.length !== 1 || excluded) {
       financeSwipeStart.current = null;
       return;

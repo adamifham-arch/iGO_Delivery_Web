@@ -7430,6 +7430,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   const [invoiceChargeDraft, setInvoiceChargeDraft] = useState({ invoiceId: '', description: '', amount: '' });
   const [invoiceChargeSaving, setInvoiceChargeSaving] = useState(false);
   const [readyPartnerSearch, setReadyPartnerSearch] = useState('');
+  const [invoicePartnerFocus, setInvoicePartnerFocus] = useState({ id: '', sequence: 0 });
   const [overviewDriverRates, setOverviewDriverRates] = useState(() => {
     try {
       return JSON.parse(window.localStorage.getItem('igo-driver-share-percent-v1') || '{}');
@@ -7709,6 +7710,11 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     ).trim().toLocaleLowerCase();
     return partnerName === partner.name.toLocaleLowerCase();
   });
+  const openPartnerInvoices = (partner) => {
+    if (!partner.id) return;
+    setInvoicePartnerFocus((current) => ({ id: String(partner.id), sequence: current.sequence + 1 }));
+    window.setTimeout(() => document.getElementById('admin-partner-invoice-ledger')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+  };
   const visibleReadyPartners = readyPartners.filter((partner) => partner.name.toLocaleLowerCase().includes(readyPartnerSearch.trim().toLocaleLowerCase()));
   const getPaid = (invoiceId) =>
     (liveMode
@@ -8891,7 +8897,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
                   <tbody>
                     {visibleReadyPartners.map((partner) => (
                       <tr key={partner.key}>
-                        <th scope="row">{partner.name}{liveMode && !partner.id && <small className="ready-partner-warning">Partner account could not be identified; refresh before generating.</small>}</th>
+                        <th scope="row"><button type="button" onClick={() => openPartnerInvoices(partner)} disabled={!partner.id} title={partner.id ? 'View all invoices for ' + partner.name : 'Partner account could not be identified'} style={{ padding: 0, border: 0, background: 'none', color: 'inherit', font: 'inherit', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, cursor: partner.id ? 'pointer' : 'default' }}>{partner.name}</button>{liveMode && !partner.id && <small className="ready-partner-warning">Partner account could not be identified; refresh before generating.</small>}</th>
                         <td>
                           <details className="ready-partner-packages">
                             <summary>{partner.count} · View packages</summary>
@@ -8931,6 +8937,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           liveMode={liveMode}
           canManageDueDates={isSuperadmin}
           initialFilter={invoiceFilter}
+          initialPartnerId={invoicePartnerFocus.id}
+          initialPartnerRequest={invoicePartnerFocus.sequence}
+          anchorId="admin-partner-invoice-ledger"
           onDueDateChanged={() => refreshDatabaseFinance(true)}
         />
         {!invoiceFilter && liveMode && <RecordPartnerPayment adminUser={adminUser} onRecorded={() => refreshDatabaseFinance(true)} />}

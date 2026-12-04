@@ -1658,7 +1658,7 @@ function MainApp() {
     if (supabaseConfigured) {
       if (!current?.dbId) {
         setNotice('This package is not connected to a saved database record.');
-        return;
+        return false;
       }
       try {
         const changes = { ...rawChanges };
@@ -1669,6 +1669,10 @@ function MainApp() {
               ? await getCurrentDriverId()
               : await getDriverIdByName(changes.driver);
           delete changes.driver;
+        }
+        if (workspace === 'Admin' && changes.companionDriverId) {
+          if (!changes.assignedDriverId) throw new Error('Choose a primary rider first.');
+          if (changes.assignedDriverId === changes.companionDriverId) throw new Error('Choose two different riders.');
         }
         if (changes.proofPhoto) {
           const imageFile = await (async () => {
@@ -1699,13 +1703,15 @@ function MainApp() {
         const saved = await updatePackage(current.dbId, changes);
         setPackages((list) => list.map((item) => item.dbId === saved.dbId ? saved : item));
         setNotice('Package saved.');
+        return true;
       } catch (error) {
         setNotice(error.message || 'Could not update this package.');
+        return false;
       }
-      return;
     }
     setPackages((list) => list.map((item) => item.id === id ? { ...item, ...rawChanges } : item));
     setNotice('Demo status updated in this preview.');
+    return true;
   };
 
   function handleNotificationNavigate(item) {
@@ -4869,7 +4875,27 @@ function AdminCustomerPackageCreator({ onCreated }) {
 }
 
 function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staffMode = false }) {
-  const [driverNames, setDriverNames] = useState([]); const [activeDriverField, setActiveDriverField] = useState(''); useEffect(() => { if (!liveMode) return undefined; let active = true; const refreshDrivers = async () => { try { const rows = staffMode ? (await supabase.from('drivers').select('name').eq('active', true).eq('approval_status', 'approved').order('name')).data || [] : await loadDriverRoster(); if (active) setDriverNames([...new Set(rows.map((driver) => driver.name).filter(Boolean))]); } catch {} }; void refreshDrivers(); const timer = window.setInterval(() => void refreshDrivers(), 15000); return () => { active = false; window.clearInterval(timer); }; }, [liveMode]); const [query, setQuery] = useState('');
+  const [driverRoster, setDriverRoster] = useState([]);
+  const [activeDriverField, setActiveDriverField] = useState('');
+  const [savingPackage, setSavingPackage] = useState(false);
+  const driverNames = [...new Set(driverRoster.map((driver) => driver.name).filter(Boolean))];
+  const companionRoster = driverRoster.filter((driver) => driver.id && driver.active && driver.approval_status === 'approved');
+  useEffect(() => {
+    if (!liveMode) return undefined;
+    let active = true;
+    const refreshDrivers = async () => {
+      try {
+        const rows = staffMode
+          ? (await supabase.from('drivers').select('name').eq('active', true).eq('approval_status', 'approved').order('name')).data || []
+          : await loadDriverRoster();
+        if (active) setDriverRoster(rows);
+      } catch {}
+    };
+    void refreshDrivers();
+    const timer = window.setInterval(() => void refreshDrivers(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [liveMode, staffMode]);
+  const [query, setQuery] = useState('');
   const [packagePage, setPackagePage] = useState(1);
   const [filter, setFilter] = useState('All');
   const [area, setArea] = useState('All');
@@ -4917,6 +4943,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
       [p.id]: {
         ...(current[p.id] || {
           driver: p.driver || '',
+            companionDriverId: p.companionDriverId || '',
           status: p.status,
           failureReason: p.failureReason || '',
           handoverPhoto: p.handoverPhoto || '',
@@ -5035,9 +5062,15 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
         {pagePackages.map((p) => {
           const draft = drafts[p.id] || {
             driver: p.driver || '',
+            companionDriverId: p.companionDriverId || '',
             status: p.status,
             failureReason: p.failureReason || '',
           };
+          const companionLocked = ['Delivered', 'Paid', 'Cancelled'].includes(p.status);
+          const companionId = draft.companionDriverId || '';
+          const companionName = p.companionDriver || driverRoster.find((driver) => driver.id === p.companionDriverId)?.name;
+          const primaryName = draft.driver.trim();
+          const companionOptions = companionRoster.filter((driver) => driver.name !== primaryName);
           return (
             <details className="ops-package" key={p.id}>
               <summary>
@@ -5059,6 +5092,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                     {p.driver ||
                       (active(p) ? 'Needs assignment' : 'Driver not recorded')}
                   </span>
+                  {!staffMode && p.companionDriverId && <span>With {companionName || 'another rider'}</span>}
                   <span className={`status status-${statusClass(p.status)}`}>
                     {p.status}
                   </span>
@@ -5137,15 +5171,30 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                 </dl>
                 <form
                   className="ops-assignment"
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
+                    if (savingPackage) return;
+                    if (!staffMode && companionId && !companionLocked) {
+                      if (!primaryName) {
+                        setFeedback('Choose a primary rider first.');
+                        return;
+                      }
+                      if (driverRoster.some((driver) => driver.id === companionId && driver.name === primaryName)) {
+                        setFeedback('Choose two different riders.');
+                        return;
+                      }
+                    }
                     if (p.codAmount != null && draft.status === 'Delivered' && p.status !== 'Delivered' && !draft.codConfirmed) {
                       setFeedback('Confirm customer cash was actually received before marking this COD package delivered.');
                       return;
                     }
-                    onUpdate(p.id, {
+                    setSavingPackage(true);
+                    const saved = await onUpdate(p.id, {
                       ...(p.codAmount != null && draft.status === 'Delivered' && p.status !== 'Delivered' ? { codCollectedAmount: Number(p.codAmount) } : {}),
-                      driver: draft.driver.trim(),
+                      driver: primaryName,
+                      ...(!staffMode && !companionLocked && companionId !== (p.companionDriverId || '')
+                        ? { companionDriverId: companionId || null }
+                        : {}),
                       status: draft.status,
                       failureReason:
                         draft.status === 'Failed Delivery'
@@ -5156,6 +5205,11 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                           ? draft.handoverPhoto
                           : p.handoverPhoto || '',
                     });
+                    setSavingPackage(false);
+                    if (!saved) {
+                      setFeedback('The package was not updated. Your changes are still in the form.');
+                      return;
+                    }
                     setDrafts((current) => {
                       const next = { ...current };
                       delete next[p.id];
@@ -5165,8 +5219,25 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                   }}
                 >
                   <label>
-                    Driver name <div className="ops-driver-picker"><input autoComplete="off" value={draft.driver} onFocus={() => setActiveDriverField(p.id)} onChange={(e) => { change(p, 'driver', e.target.value); setActiveDriverField(p.id); }} required={['Picked Up', 'Out for Delivery'].includes(draft.status)} placeholder={driverNames.length ? 'Type to search drivers' : 'No drivers found'} aria-label={`Driver for ${p.id}`} />{activeDriverField === p.id && <div className="ops-driver-suggestions" role="listbox">{driverNames.filter((name) => name.toLowerCase().includes((draft.driver || '').trim().toLowerCase())).map((name) => <button key={name} type="button" className="secondary-btn" role="option" aria-selected={draft.driver === name} onMouseDown={(e) => e.preventDefault()} onClick={() => { change(p, 'driver', name); setActiveDriverField(''); }}>{name}</button>)}{!driverNames.some((name) => name.toLowerCase().includes((draft.driver || '').trim().toLowerCase())) && <span>No matching drivers</span>}</div>}</div>
+                    Driver name <div className="ops-driver-picker"><input autoComplete="off" value={draft.driver} disabled={!staffMode && companionLocked && Boolean(p.companionDriverId)} onFocus={() => setActiveDriverField(p.id)} onChange={(e) => { change(p, 'driver', e.target.value); setActiveDriverField(p.id); }} required={['Picked Up', 'Out for Delivery'].includes(draft.status)} placeholder={driverNames.length ? 'Type to search drivers' : 'No drivers found'} aria-label={`Driver for ${p.id}`} />{activeDriverField === p.id && <div className="ops-driver-suggestions" role="listbox">{driverNames.filter((name) => name.toLowerCase().includes((draft.driver || '').trim().toLowerCase())).map((name) => <button key={name} type="button" className="secondary-btn" role="option" aria-selected={draft.driver === name} onMouseDown={(e) => e.preventDefault()} onClick={() => { change(p, 'driver', name); setActiveDriverField(''); }}>{name}</button>)}{!driverNames.some((name) => name.toLowerCase().includes((draft.driver || '').trim().toLowerCase())) && <span>No matching drivers</span>}</div>}</div>
                   </label>
+                  {!staffMode && (!companionLocked || p.companionDriverId) && (
+                    <label>
+                      Accompanying rider (optional)
+                      <select
+                        aria-label={`Accompanying rider for ${p.id}`}
+                        value={companionId}
+                        disabled={companionLocked || !primaryName}
+                        onChange={(event) => change(p, 'companionDriverId', event.target.value)}
+                      >
+                        <option value="">None (solo delivery)</option>
+                        {companionId && !companionOptions.some((driver) => driver.id === companionId) && (
+                          <option value={companionId} disabled>{driverRoster.find((driver) => driver.id === companionId)?.name || companionName || 'Previously assigned rider'}</option>
+                        )}
+                        {companionOptions.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label>
                     Delivery status
                     <select
@@ -5221,7 +5292,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                       />
                     </label>
                   )}
-                  <button type="submit" className="primary-btn">
+                  <button type="submit" className="primary-btn" disabled={savingPackage}>
                     Save {p.id}
                   </button>
                 </form>

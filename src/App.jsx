@@ -662,35 +662,34 @@ function MainApp() {
   const [activeUserManagementTab, setActiveUserManagementTab] = useState('admin-team-settings');
   const userManagementTabsRef = useRef(null);
   const userManagementTouchStartRef = useRef(null);
-  const handleUserManagementTouchStart = (event) => {
-    const startedOnTabStrip = event.currentTarget === userManagementTabsRef.current;
-    if (!startedOnTabStrip && event.target.closest?.('input, textarea, select, button, a, [contenteditable="true"]')) {
+  const handleUserManagementPointerDown = (event) => {
+    if (event.pointerType !== 'touch') return;
+    const target = event.target;
+    if (!target.closest?.('[role="tab"]') && target.closest?.('input, textarea, select, button, a, [contenteditable="true"]')) {
       userManagementTouchStartRef.current = null;
       return;
     }
-    const touch = event.touches?.[0];
-    userManagementTouchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+    userManagementTouchStartRef.current = { x: event.clientX, y: event.clientY };
   };
-  const handleUserManagementTouchEnd = (event) => {
+  const handleUserManagementPointerUp = (event) => {
     const start = userManagementTouchStartRef.current;
     userManagementTouchStartRef.current = null;
-    const touch = event.changedTouches?.[0];
-    if (!start || !touch) return;
-    const dx = touch.clientX - start.x;
-    const dy = touch.clientY - start.y;
-    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    if (!start || event.pointerType !== 'touch') return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
     const tabs = Array.from(userManagementTabsRef.current?.querySelectorAll('[role="tab"]') || []);
     const current = tabs.findIndex((tab) => tab.dataset.target === activeUserManagementTab);
-    const nextIndex = dx < 0 ? current + 1 : current - 1;
+    const nextIndex = dx > 0 ? current + 1 : current - 1;
     const nextTab = tabs[nextIndex];
     if (!nextTab?.dataset.target) return;
     setActiveUserManagementTab(nextTab.dataset.target);
     nextTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   };
   const userManagementSwipeProps = {
-    onTouchStart: handleUserManagementTouchStart,
-    onTouchEnd: handleUserManagementTouchEnd,
-    onTouchCancel: () => { userManagementTouchStartRef.current = null; },
+    onPointerDown: handleUserManagementPointerDown,
+    onPointerUp: handleUserManagementPointerUp,
+    onPointerCancel: () => { userManagementTouchStartRef.current = null; },
   };
   const [notificationScrollRequest, setNotificationScrollRequest] = useState(null);
   const [workspace, setWorkspace] = useState(() => readSavedIgoNavigation()?.workspace || 'Partner');
@@ -3260,8 +3259,8 @@ function MainApp() {
           )}
 
           {page === 'User Management' && workspace === 'Admin' && (
-            <section id="user-management" style={{ display: 'grid', gap: 16 }}>
-              <nav ref={userManagementTabsRef} className="admin-settings-shortcuts" role="tablist" aria-label="User management sections" {...userManagementSwipeProps}>
+            <section id="user-management" style={{ display: 'grid', gap: 16, touchAction: 'pan-y' }} {...userManagementSwipeProps}>
+              <nav ref={userManagementTabsRef} className="admin-settings-shortcuts" role="tablist" aria-label="User management sections">
                 {[
                   ['Driver Rates', 'admin-team-settings'],
                   ['User accounts', 'admin-user-accounts'],

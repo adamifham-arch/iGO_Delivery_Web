@@ -3247,7 +3247,7 @@ function MainApp() {
                 ? <FinanceOverview key="overview" isSuperadmin={canAdministerFinance} onNavigate={setPage}/>
                 : <section className="accounting-workspace"><h2>Finance tasks</h2><p>Review and submit requests according to your assigned role. Company-wide accounting is restricted to authorised finance approvers.</p><button type="button" onClick={()=>setPage('Payment Approvals')}>Open payment requests</button>{hasAccountingAccess&&<button type="button" onClick={()=>setPage('Ledger Accounts')}>Open ledger accounts</button>}</section>)}
               {databaseProfile?.role === 'admin' && ['Customer Accounts','Customer Credits'].includes(page) && <FinanceOverview key={page} view={page==='Customer Credits'?'credits':'customers'} isSuperadmin={canAdministerFinance}/>}
-              {databaseProfile?.role === 'admin' && ['All Invoices','Settled Invoices','Outstanding Invoices','Historical Invoices','Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} invoiceFilter={({ 'All Invoices':'all','Settled Invoices':'settled','Outstanding Invoices':'outstanding','Historical Invoices':'historical' })[page]} sectionOnly={({ 'All Invoices':'invoices','Settled Invoices':'invoices','Outstanding Invoices':'invoices','Historical Invoices':'invoices','Invoices & Payments':'invoices','Business Expenses':'expenses','Cash & Bank':'bank','Rider Commissions':'riders','Financial Reports':'reports' })[page]}/>}
+              {databaseProfile?.role === 'admin' && ['All Invoices','Settled Invoices','Outstanding Invoices','Historical Invoices','Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} staffUser={databaseUser} staffProfile={databaseProfile} invoiceFilter={({ 'All Invoices':'all','Settled Invoices':'settled','Outstanding Invoices':'outstanding','Historical Invoices':'historical' })[page]} sectionOnly={({ 'All Invoices':'invoices','Settled Invoices':'invoices','Outstanding Invoices':'invoices','Historical Invoices':'invoices','Invoices & Payments':'invoices','Business Expenses':'expenses','Cash & Bank':'bank','Rider Commissions':'riders','Financial Reports':'reports' })[page]}/>}
               {page==='Financial Reports'&&(databaseProfile?.role==='admin'||hasAccountingAccess)&&<FinancialReportsCentre canAccessLedger={hasAccountingAccess} isAdmin={databaseProfile?.role==='admin'} operationalReports={databaseProfile?.role==='admin'?<FinanceManagement packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} sectionOnly="reports"/>:null}/>}
               {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} sectionOnly="approvals"/>}{databaseProfile?.role==='staff'&&(databaseProfile?.staffAssignments||[]).some(item=>['finance_approver','payment_officer'].includes(item.role)&&item.departments?.name==='Finance')&&<RecordPartnerPayment adminUser={databaseUser}/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
               {databaseProfile?.role==='admin' && page==='COD Collections' && <><CodCollectionsDashboard packages={newestPackages} workspace="Admin"/><CodSettlementManagement workspace="Admin"/></>}
@@ -3260,8 +3260,8 @@ function MainApp() {
             page === 'Accounts') &&
             (workspace === 'Admin' || workspace === 'Staff') && (
               <SectionErrorBoundary>
-                {workspace === 'Admin' && <FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} isSuperadmin={canAdministerFinance} />}
-                <StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance" />
+                {workspace === 'Admin' && <FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} isSuperadmin={canAdministerFinance} staffUser={databaseUser} staffProfile={databaseProfile} />}
+                {workspace === 'Staff' && <StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance" />}
               </SectionErrorBoundary>
             )}
 
@@ -7368,9 +7368,12 @@ function ManualNotificationsManagement() {
   );
 }
 
-function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading, sectionOnly, invoiceFilter }) {
+function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading, sectionOnly, invoiceFilter, staffUser, staffProfile }) {
+  const staffRoles = staffProfile?.staffAssignments || [];
+  const canRequestStaffPayment = isSuperadmin || staffRoles.some((item) => ['department_requester', 'operations_manager'].includes(item.role));
+  const canViewStaffPaymentStatus = isSuperadmin || /(^|\\s)nadhih($|\\s)/i.test(String(staffProfile?.full_name || '').trim());
   const financeTabs = workspace === 'Admin'
-    ? ['Invoices', 'Expenses', 'Day-end', 'Settings']
+    ? ['Invoices', 'Expenses', 'Day-end', ...(canRequestStaffPayment ? ['Request payment'] : []), ...(canViewStaffPaymentStatus ? ['Payment status'] : []), 'Settings']
     : ['Invoices', 'Expenses', 'Reports', 'Settings'];
   const [activeFinanceTab, setActiveFinanceTab] = useState(() => {
     if(initialTab && financeTabs.includes(initialTab))return initialTab;
@@ -8880,6 +8883,8 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
             ['Invoices', 'Invoices & collections'],
             ['Expenses', 'Record business expense'],
             [workspace === 'Admin' ? 'Day-end' : 'Reports', workspace === 'Admin' ? 'Day-end report' : 'Daily sales report'],
+            ...(canRequestStaffPayment ? [['Request payment', 'Request a payment']] : []),
+            ...(canViewStaffPaymentStatus ? [['Payment status', 'Payment status']] : []),
             ['Settings', 'Payment account settings'],
           ].map(([label, target]) => (
             <button
@@ -8893,6 +8898,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           ))}
         </nav>
       )}
+
+      {workspace === 'Admin' && activeFinanceTab === 'Request payment' && staffUser && staffProfile && <StaffOperations user={staffUser} profile={staffProfile} isOwner={isSuperadmin} view="finance" financeSection="request" />}
+      {workspace === 'Admin' && activeFinanceTab === 'Payment status' && staffUser && staffProfile && <StaffOperations user={staffUser} profile={staffProfile} isOwner={isSuperadmin} view="finance" financeSection="status" />}
 
       {!liveMode && <div className="notice">Demo mode.</div>}
       {financeSectionVisible('Invoices','invoices') && <section style={{ ...panel, marginTop: 8 }}>

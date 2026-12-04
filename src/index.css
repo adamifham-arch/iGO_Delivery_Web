@@ -205,7 +205,7 @@ button {
   color: #155b43;
 }
 
-.admin-settings-shortcuts button[aria-current="location"] {
+.admin-settings-shortcuts button[aria-selected="true"] {
   border-bottom-color: #17634b;
   color: #155b43;
   font-weight: 700;
@@ -227,7 +227,7 @@ button {
 }
 
 .app[data-theme="night"] .admin-settings-shortcuts button:hover,
-.app[data-theme="night"] .admin-settings-shortcuts button[aria-current="location"] {
+.app[data-theme="night"] .admin-settings-shortcuts button[aria-selected="true"] {
   border-bottom-color: #d4b52b;
   color: #fff4ba;
 }

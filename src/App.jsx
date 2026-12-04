@@ -659,6 +659,7 @@ function MainApp() {
   const browserNavigationIndexRef = useRef(0);
   const browserHistoryAvailableRef = useRef(true);
   const page = navigation.page;
+  const [activeUserManagementTab, setActiveUserManagementTab] = useState('admin-team-settings');
   const [notificationScrollRequest, setNotificationScrollRequest] = useState(null);
   const [workspace, setWorkspace] = useState(() => readSavedIgoNavigation()?.workspace || 'Partner');
   const workspaceRef = useRef('Partner');
@@ -3228,7 +3229,7 @@ function MainApp() {
 
           {page === 'User Management' && workspace === 'Admin' && (
             <section id="user-management" style={{ display: 'grid', gap: 16 }}>
-              <nav className="admin-settings-shortcuts" aria-label="User management sections">
+              <nav className="admin-settings-shortcuts" role="tablist" aria-label="User management sections">
                 {[
                   ['Driver Rates', 'admin-team-settings'],
                   ['User accounts', 'admin-user-accounts'],
@@ -3237,26 +3238,41 @@ function MainApp() {
                   ['Admin access', 'admin-access-settings'],
                   ['Profile requests', 'admin-profile-requests'],
                   ['Staff roles', 'admin-staff-access'],
-                ].map(([label, target], index) => (
+                ].map(([label, target]) => (
                   <button
                     key={target}
+                    id={target + '-tab'}
                     type="button"
-                    aria-current={index === 0 ? 'location' : undefined}
-                    onClick={(event) => {
-                      event.currentTarget.parentElement?.querySelectorAll('button').forEach((button) => button.removeAttribute('aria-current'));
-                      event.currentTarget.setAttribute('aria-current', 'location');
-                      document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    role="tab"
+                    aria-selected={activeUserManagementTab === target}
+                    aria-controls={target + '-panel'}
+                    tabIndex={activeUserManagementTab === target ? 0 : -1}
+                    data-target={target}
+                    onClick={() => setActiveUserManagementTab(target)}
+                    onKeyDown={(event) => {
+                      const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll('[role="tab"]') || []);
+                      const current = tabs.indexOf(event.currentTarget);
+                      let next = current;
+                      if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+                      else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+                      else if (event.key === 'Home') next = 0;
+                      else if (event.key === 'End') next = tabs.length - 1;
+                      else return;
+                      event.preventDefault();
+                      const nextTab = tabs[next];
+                      nextTab?.focus();
+                      if (nextTab?.dataset.target) setActiveUserManagementTab(nextTab.dataset.target);
                     }}
                   >{label}</button>
                 ))}
               </nav>
-              <div id="admin-team-settings" className="admin-settings-target"><AdminDriverRoster packages={newestPackages} liveMode={Boolean(databaseProfile)} /></div>
-              <div id="admin-user-accounts" className="admin-settings-target"><ManagedIgoAccounts /></div>
-              {isSuperadmin && <div id="admin-agreed-rates" className="admin-settings-target"><PartnerDeliveryPricingManagement /></div>}
-              <div id="admin-pending-approvals" className="admin-settings-target"><PendingIgoUserApprovals /></div>
-              <div id="admin-access-settings" className="admin-settings-target"><SuperadminUserManagementAccess /></div>
-              <div id="admin-profile-requests" className="admin-settings-target"><ProfileChangeRequests profile={databaseProfile} user={databaseUser} workspace={workspace} setNotice={setNotice} /></div>
-              <div id="admin-staff-access" className="admin-settings-target"><StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="people" /></div>
+              <div id="admin-team-settings-panel" role="tabpanel" aria-labelledby="admin-team-settings-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-team-settings'}><AdminDriverRoster packages={newestPackages} liveMode={Boolean(databaseProfile)} /></div>
+              <div id="admin-user-accounts-panel" role="tabpanel" aria-labelledby="admin-user-accounts-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-user-accounts'}><ManagedIgoAccounts /></div>
+              {isSuperadmin && <div id="admin-agreed-rates-panel" role="tabpanel" aria-labelledby="admin-agreed-rates-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-agreed-rates'}><PartnerDeliveryPricingManagement /></div>}
+              <div id="admin-pending-approvals-panel" role="tabpanel" aria-labelledby="admin-pending-approvals-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-pending-approvals'}><PendingIgoUserApprovals /></div>
+              <div id="admin-access-settings-panel" role="tabpanel" aria-labelledby="admin-access-settings-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-access-settings'}><SuperadminUserManagementAccess /></div>
+              <div id="admin-profile-requests-panel" role="tabpanel" aria-labelledby="admin-profile-requests-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-profile-requests'}><ProfileChangeRequests profile={databaseProfile} user={databaseUser} workspace={workspace} setNotice={setNotice} /></div>
+              <div id="admin-staff-access-panel" role="tabpanel" aria-labelledby="admin-staff-access-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-staff-access'}><StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="people" /></div>
             </section>
           )}
 

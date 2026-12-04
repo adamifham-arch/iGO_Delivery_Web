@@ -1,0 +1,32 @@
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from './supabase';
+import { recordPartnerPayment } from './igoDatabase';
+import './RecordPartnerPayment.css';
+const money = (value) => new Intl.NumberFormat('en-MV', { style: 'currency', currency: 'MVR', maximumFractionDigits: 2 }).format(Number(value || 0));
+const today = () => { const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const values=Object.fromEntries(parts.map(p=>[p.type,p.value])); return values.year+'-'+values.month+'-'+values.day; };
+export default function RecordPartnerPayment({adminUser,onRecorded}) {
+  const [partners,setPartners]=useState([]),[invoices,setInvoices]=useState([]),[partnerId,setPartnerId]=useState(''),[selectedIds,setSelectedIds]=useState([]),[amount,setAmount]=useState(''),[method,setMethod]=useState('Bank transfer'),[transferDate,setTransferDate]=useState(today),[reference,setReference]=useState(''),[file,setFile]=useState(null),[pendingInvoiceIds,setPendingInvoiceIds]=useState([]),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const load=async()=>{const [pr,ir]=await Promise.all([supabase.from('partners').select('id,name').eq('approval_status','approved').order('name'),supabase.from('invoices').select('id,partner_id,invoice_number,subtotal,paid_amount,status,created_at').in('status',['unpaid','partially_paid']).order('created_at',{ascending:true})]);if(pr.error)throw pr.error;if(ir.error)throw ir.error;setPartners(pr.data||[]);setInvoices(ir.data||[]);};
+  useEffect(()=>{if(!adminUser||!supabase)return;setLoading(true);load().catch(e=>setError(e.message||'Could not load partner invoices.')).finally(()=>setLoading(false));},[adminUser?.id]);
+  useEffect(()=>{if(!partnerId||!supabase){setPendingInvoiceIds([]);return;}supabase.from('payments').select('invoice_ids').eq('partner_id',partnerId).eq('status','pending_verification').then(({data})=>setPendingInvoiceIds((data||[]).flatMap(p=>p.invoice_ids||[])));},[partnerId]);
+  const partnerInvoices=useMemo(()=>invoices.filter(i=>i.partner_id===partnerId&&Number(i.subtotal)>Number(i.paid_amount)),[invoices,partnerId]);
+  const selectedInvoices=useMemo(()=>partnerInvoices.filter(i=>selectedIds.includes(i.id)),[partnerInvoices,selectedIds]);
+  const selectedDue=selectedInvoices.reduce((sum,i)=>sum+Math.max(0,Number(i.subtotal)-Number(i.paid_amount)),0);
+  const pendingOverlap=selectedInvoices.some(i=>pendingInvoiceIds.includes(i.id));
+  const toggle=id=>setSelectedIds(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
+  const submit=async event=>{event.preventDefault();const form=event.currentTarget;setError('');setNotice('');if(!partnerId){setError('Choose a partner.');return;}if(!selectedInvoices.length){setError('Select at least one invoice.');return;}if(!Number.isFinite(Number(amount))||Number(amount)<=0){setError('Enter the total amount received.');return;}if(!file){setError('Attach the payment slip.');return;}setSaving(true);try{await recordPartnerPayment({partnerId,invoiceIds:selectedInvoices.map(i=>i.id),amount:Number(amount),method,transferDate,reference,file});setNotice('Payment recorded. Invoice balances have been updated and any excess is in partner credit.');setSelectedIds([]);setAmount('');setReference('');setFile(null);form.reset();setTransferDate(today());await load();onRecorded?.();}catch(e){setError(e.message||'Could not record the partner payment.');}finally{setSaving(false);}};
+  if(!adminUser||!supabase)return null;
+  return <section className="record-partner-payment"><details><summary>Record partner payment</summary><form onSubmit={submit}>
+    <p>Record a payment received outside iGO. One total and slip can cover multiple invoices.</p>
+    {loading&&<p className="muted">Loading partner invoices…</p>}
+    <label>Partner<select required value={partnerId} onChange={e=>{setPartnerId(e.target.value);setSelectedIds([]);}}><option value="">Choose a partner</option>{partners.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
+    {partnerId&&<fieldset className="record-payment-invoices"><legend>Outstanding invoices</legend>{partnerInvoices.map(i=>{const due=Math.max(0,Number(i.subtotal)-Number(i.paid_amount));return <label key={i.id}><input type="checkbox" checked={selectedIds.includes(i.id)} onChange={()=>toggle(i.id)}/><span><strong>{i.invoice_number}</strong><small>{new Date(i.created_at).toLocaleDateString()} · {money(due)} due</small></span></label>;})}{!partnerInvoices.length&&<p className="muted">This partner has no outstanding invoices.</p>}</fieldset>}
+    {pendingOverlap&&<p className="record-payment-warning" role="status">A payment request is already pending for at least one selected invoice. Check for duplicates before recording.</p>}
+    {selectedInvoices.length>0&&<p className="record-payment-total">Selected invoice balance: <strong>{money(selectedDue)}</strong></p>}
+    <div className="record-payment-fields"><label>Total received (MVR)<input required type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Payment method<select value={method} onChange={e=>setMethod(e.target.value)}><option>Bank transfer</option><option>Cash</option><option>Card</option><option>Mobile payment</option><option>Other</option></select></label><label>Date<input required type="date" value={transferDate} onChange={e=>setTransferDate(e.target.value)}/></label><label>Reference<input maxLength="120" value={reference} onChange={e=>setReference(e.target.value)} placeholder="Transfer reference (optional)"/></label></div>
+    <label>Payment slip (JPG, PNG, WebP, or PDF)<input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+    {selectedDue>0&&Number(amount)>selectedDue&&<p className="muted">The extra {money(Number(amount)-selectedDue)} will be added to partner credit.</p>}
+    {error&&<p role="alert" className="record-payment-error">{error}</p>}{notice&&<p role="status" className="record-payment-notice">{notice}</p>}
+    <button type="submit" disabled={saving||loading||!partnerId||!selectedInvoices.length}>{saving?'Recording…':'Record payment'}</button>
+  </form></details></section>;
+}

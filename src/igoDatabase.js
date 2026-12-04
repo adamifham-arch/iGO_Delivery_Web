@@ -374,6 +374,7 @@ export async function loadFinanceRecords({ workspace = 'Admin', partnerId } = {}
       reportedAmount: Number(row.amount || 0),
       verifiedAmount: Number(row.verified_amount || 0),
       reference: row.reference_number || '',
+      method: row.payment_method || '',
       transferDate: row.transfer_date,
       slipPath: row.receipt_path,
       status: row.status,
@@ -447,6 +448,21 @@ export async function submitInvoicePayment({ partnerId, invoices, amount, refere
     receipt_path: path,
     status: 'pending_verification',
   }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function recordPartnerPayment({ partnerId, invoiceIds, amount, method, transferDate, reference, file }) {
+  const client = requireClient();
+  if (!partnerId || !Array.isArray(invoiceIds) || !invoiceIds.length) throw new Error('Choose a partner and at least one invoice.');
+  if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) throw new Error('Enter the total amount received.');
+  if (!file) throw new Error('Attach the payment slip.');
+  const path = await uploadIgoFile(file, 'receipts', 'partner-payment-' + Date.now());
+  const { data, error } = await client.rpc('record_partner_payment', {
+    p_partner_id: partnerId, p_invoice_ids: invoiceIds, p_amount: Number(amount),
+    p_payment_method: method, p_transfer_date: transferDate || new Date().toISOString().slice(0,10),
+    p_reference: reference || null, p_receipt_path: path,
+  });
   if (error) throw error;
   return data;
 }

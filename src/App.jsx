@@ -4,6 +4,7 @@ import HistoricalInvoiceForm from './HistoricalInvoiceForm';
 import './PartnerPackageDetails.css';
 import AccountingWorkspace from './AccountingWorkspace';
 import FinanceOverview from './FinanceOverview';
+import RecordPartnerPayment from './RecordPartnerPayment';
 import FinancialReportsCentre from './FinancialReportsCentre';
 import { buildFinancialWorkbookModel, downloadFinancialReportWorkbook, summarizeFinancialPeriod } from './financialReportXlsx';
 import PartnerInvoiceLedger from './PartnerInvoiceLedger';
@@ -44,6 +45,7 @@ import {
   loadPackages,
   createBusinessExpense,
   reviewPayment,
+  recordPartnerPayment,
   reviewWithdrawal,
   savePaymentAccount,
   loadPartnerLogo,
@@ -3196,7 +3198,7 @@ function MainApp() {
               {databaseProfile?.role === 'admin' && ['Customer Accounts','Customer Credits'].includes(page) && <FinanceOverview key={page} view={page==='Customer Credits'?'credits':'customers'} isSuperadmin={canAdministerFinance}/>}
               {databaseProfile?.role === 'admin' && ['All Invoices','Settled Invoices','Outstanding Invoices','Historical Invoices','Invoices & Payments','Business Expenses','Rider Commissions','Cash & Bank','Finance Management','Accounts & Finance','Accounts'].includes(page) && <FinanceManagement key={page} packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} invoiceFilter={({ 'All Invoices':'all','Settled Invoices':'settled','Outstanding Invoices':'outstanding','Historical Invoices':'historical' })[page]} sectionOnly={({ 'All Invoices':'invoices','Settled Invoices':'invoices','Outstanding Invoices':'invoices','Historical Invoices':'invoices','Invoices & Payments':'invoices','Business Expenses':'expenses','Cash & Bank':'bank','Rider Commissions':'riders','Financial Reports':'reports' })[page]}/>}
               {page==='Financial Reports'&&(databaseProfile?.role==='admin'||hasAccountingAccess)&&<FinancialReportsCentre canAccessLedger={hasAccountingAccess} isAdmin={databaseProfile?.role==='admin'} operationalReports={databaseProfile?.role==='admin'?<FinanceManagement packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} sectionOnly="reports"/>:null}/>}
-              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} sectionOnly="approvals"/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
+              {(page === 'Payment Approvals' || (databaseProfile?.role==='staff' && ['Finance Management','Accounts & Finance','Accounts'].includes(page))) && <>{databaseProfile?.role==='admin'&&<FinanceManagement key="approval-review" packages={packages} workspace="Admin" liveMode isSuperadmin={canAdministerFinance} sectionOnly="approvals"/>}{databaseProfile?.role==='staff'&&hasFinanceAccess&&<RecordPartnerPayment adminUser={databaseUser}/>}<StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="finance"/></>}
               {databaseProfile?.role==='admin' && page==='COD Collections' && <><CodCollectionsDashboard packages={newestPackages} workspace="Admin"/><CodSettlementManagement workspace="Admin"/></>}
             </SectionErrorBoundary>
           )}
@@ -8755,6 +8757,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           initialFilter={invoiceFilter}
           onDueDateChanged={() => refreshDatabaseFinance(true)}
         />
+        {!invoiceFilter && liveMode && <RecordPartnerPayment adminUser={adminUser} onRecorded={() => refreshDatabaseFinance(true)} />}
         {!invoiceFilter && workspace === 'Admin' && isSuperadmin && liveMode && <HistoricalInvoiceForm onSaved={() => refreshDatabaseFinance(true)} />}
         {!invoiceFilter && workspace === 'Admin' && (
           <section id="invoice-extra-charges" style={{ ...panel, marginTop: 14 }}>

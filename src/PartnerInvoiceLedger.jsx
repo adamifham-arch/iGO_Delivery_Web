@@ -18,6 +18,11 @@ const invoiceDay = (value) => {
   const date=new Date(value);
   return Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat('sv-SE',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 };
+const InvoicePaymentSlip = ({path}) => {
+  const [url,setUrl]=useState('');
+  useEffect(()=>{let active=true;if(!path)return;supabase.storage.from('igo-delivery-files').createSignedUrl(path,600).then(({data,error})=>{if(active&&!error)setUrl(data?.signedUrl||'');});return()=>{active=false;};},[path]);
+  return url?<a href={url} target="_blank" rel="noreferrer">View slip</a>:path?<span>Slip attached</span>:null;
+};
 const invoiceDateRange = (period,from,to) => {
   const today=nowMaldivesDate();
   if(period==='today')return [today,today];
@@ -153,7 +158,7 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
             <thead><tr><th>VERIFIED</th><th>REFERENCE / METHOD</th><th className="igo-numeric">AMOUNT (MVR)</th></tr></thead>
             <tbody>
               {payments.filter(p => p.status === 'confirmed').map(p => (
-                <tr key={p.id}><td>{dateLabel(paymentDate(p))}</td><td>{p.reference || 'Bank transfer'}</td><td className="igo-numeric">{money(p.verifiedAmount || p.amount).replace('MVR ', '')}</td></tr>
+                <tr key={p.id}><td>{dateLabel(paymentDate(p))}</td><td>{p.reference || p.method || 'Bank transfer'} {p.slipPath&&<InvoicePaymentSlip path={p.slipPath}/>}</td><td className="igo-numeric">{money(p.verifiedAmount || p.amount).replace('MVR ', '')}</td></tr>
               ))}
               {invoices.filter(i=>i.historicalPaidAmount>0).map(i=><tr key={'historical-'+i.id}><td>—</td><td>Confirmed historical settlement · {i.id}</td><td className="igo-numeric">{money(i.historicalPaidAmount).replace('MVR ', '')}</td></tr>)}
               {codForPrint.map(a => <tr key={a.settlementId + a.invoiceDbId}><td>{dateLabel(a.reviewedAt)}</td><td>{showCod ? 'Approved COD offset' : 'Approved adjustment'} · {a.settlementId.slice(0,8)}</td><td className="igo-numeric">{money(a.amount).replace('MVR ', '')}</td></tr>)}

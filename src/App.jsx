@@ -2636,10 +2636,13 @@ function MainApp() {
     setMessageNotice('Added ' + count + ' packages to your package list.');
   }
 
-  // Package IDs increase in every registration and import flow.
-  const newestPackages = [...packages].sort(
-    (a, b) => Number(b.id.slice(4)) - Number(a.id.slice(4))
-  );
+  // Historical backfills can have lower iGO numbers than newer records, so list by record date.
+  const newestPackages = [...packages].sort((a, b) => {
+    const dateDifference = (Date.parse(b.createdAt || b.created_at || '') || 0) -
+      (Date.parse(a.createdAt || a.created_at || '') || 0);
+    return dateDifference || Number(b.packageNumber || String(b.id).slice(4)) -
+      Number(a.packageNumber || String(a.id).slice(4));
+  });
   const openPackageSummary = (status = 'All') => {
     setSearch('');
     setStatusFilter(status);

@@ -7384,6 +7384,28 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   const financeSectionVisible = (tab, section) => (
     sectionOnly ? sectionOnly === section : mode !== 'management' || activeFinanceTab === tab
   );
+  const financeSwipeStart = useRef(null);
+  const startFinanceSwipe = (event) => {
+    const touch = event.touches?.[0];
+    const excluded = event.target?.closest?.('nav[aria-label="Finance sections"], button, a, input, textarea, select, label, summary, details, table, [contenteditable="true"], .igo-ledger-scroll, .ready-partners-table-wrap, .accounting-table, .finance-report-table-wrap');
+    if (!touch || event.touches.length !== 1 || excluded) {
+      financeSwipeStart.current = null;
+      return;
+    }
+    financeSwipeStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const finishFinanceSwipe = (event) => {
+    const start = financeSwipeStart.current;
+    financeSwipeStart.current = null;
+    const touch = event.changedTouches?.[0];
+    if (!start || !touch || event.changedTouches.length !== 1) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    const current = financeTabs.indexOf(activeFinanceTab);
+    const next = dx < 0 ? Math.min(financeTabs.length - 1, current + 1) : Math.max(0, current - 1);
+    if (next !== current) setActiveFinanceTab(financeTabs[next]);
+  };
   useEffect(() => {
     try {
       window.sessionStorage.setItem('igo-finance-tab', activeFinanceTab);
@@ -8177,7 +8199,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       ? Number(billing.partnerCredits?.[partnerInvoices[0]?.partnerId] || 0)
       : billing.payments.filter((payment) => payment.partner === 'Style Hub' && payment.status === 'confirmed').reduce((sum, payment) => sum + Number(payment.creditAmount || 0), 0);
     return (
-      <section style={{ paddingBottom: 28 }}>
+      <section style={{ paddingBottom: 28 }} onTouchStart={startFinanceSwipe} onTouchEnd={finishFinanceSwipe} onTouchCancel={() => { financeSwipeStart.current = null; }}>
         <p className="approval-kicker">PARTNER WORKSPACE · INVOICES</p>
         {workspace === 'Admin' && <h2>Invoices &amp; collections</h2>}
         <p>Rates are set at registration.</p>

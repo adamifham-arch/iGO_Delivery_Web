@@ -2978,7 +2978,11 @@ function MainApp() {
         </div>
       </aside>
 
-      <main className="main">
+      <main
+        className="main"
+        style={{ touchAction: page === 'User Management' && workspace === 'Admin' ? 'pan-y' : undefined }}
+        {...(page === 'User Management' && workspace === 'Admin' ? userManagementSwipeProps : {})}
+      >
         <header className="topbar">
           <button
             type="button"
@@ -3259,7 +3263,7 @@ function MainApp() {
           )}
 
           {page === 'User Management' && workspace === 'Admin' && (
-            <section id="user-management" style={{ display: 'grid', gap: 16, touchAction: 'pan-y' }} {...userManagementSwipeProps}>
+            <section id="user-management" style={{ display: 'grid', gap: 16 }}>
               <nav ref={userManagementTabsRef} className="admin-settings-shortcuts" role="tablist" aria-label="User management sections">
                 {[
                   ['User accounts', 'admin-user-accounts'],

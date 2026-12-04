@@ -35,15 +35,11 @@ export default function AdminDailyOverview({onNavigate}){
           deliveries:async()=>{
             const [registered,delivered,failed,activeCount]=await Promise.all([
               countRows(head('packages').gte('created_at',start).lt('created_at',end)),
-              allRows(()=>supabase.from('packages').select('id,delivery_fee,notes').eq('status','delivered').gte('delivered_at',start).lt('delivered_at',end)),
+              allRows(()=>supabase.from('packages').select('id,delivery_fee').eq('status','delivered').gte('delivered_at',start).lt('delivered_at',end)),
               countRows(head('packages').eq('status','failed_attempt').gte('failed_attempt_at',start).lt('failed_attempt_at',end)),
               countRows(head('packages').not('status','in','(delivered,cancelled)'))
             ]);
-            const datedDeliveries=delivered.filter((row)=>{
-              const note=String(row.notes||'');
-              return !/historical/i.test(note) && !/exact delivery timestamp (?:was )?not provided/i.test(note);
-            });
-            return {registered,delivered:datedDeliveries.length,failed,activeCount,fees:datedDeliveries.reduce((n,r)=>n+cents(r.delivery_fee),0)/100};
+            return {registered,delivered:delivered.length,failed,activeCount,fees:delivered.reduce((n,r)=>n+cents(r.delivery_fee),0)/100};
           },
           invoices:async()=>{
             const rows=await allRows(()=>supabase.from('invoices').select('id,subtotal,paid_amount,due_date,status').in('status',['unpaid','partially_paid']));
@@ -94,7 +90,7 @@ export default function AdminDailyOverview({onNavigate}){
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><div><h2 style={{margin:0,fontSize:19}}>Operations overview</h2><small className="muted">{dayKey()} · Maldives time</small></div><button className="secondary-btn" type="button" onClick={()=>setRefreshKey(k=>k+1)}>Refresh</button></div>
     {state.loading&&<small role="status">Loading live figures…</small>}
     {state.errors.length>0&&<p role="alert" style={{color:'#952d20',margin:0}}>Unavailable: {state.errors.join(', ')}. Refresh to retry. Missing values are not counted as zero.</p>}
-    {d&&<><strong>Today's delivery activity</strong><div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>{stat('Registered today',d.registered)}{stat('Delivered today',d.delivered,'Historical and unknown dates excluded')}{stat('Failed today',d.failed,'Currently failed')}{stat('Active packages',d.activeCount,'All dates')}{stat('Delivered fees today',money(d.fees),'Gross fees · historical and unknown dates excluded')}</div></>}
+    {d&&<><strong>Today's delivery activity</strong><div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>{stat('Registered today',d.registered)}{stat('Delivered today',d.delivered,'Historical packages use invoice date')}{stat('Failed today',d.failed,'Currently failed')}{stat('Active packages',d.activeCount,'All dates')}{stat('Delivered fees today',money(d.fees),'Gross fees · historical packages use invoice date')}</div></>}
     <strong>Requires attention · all dates</strong>
     {i&&action('Outstanding invoices',money(i.total),'Finance Management',i.count+' unpaid invoices · '+i.overdue+' overdue ('+money(i.overdueAmount)+')')}
     {a&&<>{action('Account approvals',a.partners+a.riders,'Approvals',a.partners+' partners · '+a.riders+' riders')}{action('Payment verifications',a.payments,'Finance Management')}{action('COD settlement requests',a.settlements,'COD Collections')}{action('COD bank payouts',a.payouts,'COD Collections','Pending or processing')}</>}

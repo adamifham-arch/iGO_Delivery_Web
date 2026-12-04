@@ -3262,9 +3262,9 @@ function MainApp() {
             <section id="user-management" style={{ display: 'grid', gap: 16, touchAction: 'pan-y' }} {...userManagementSwipeProps}>
               <nav ref={userManagementTabsRef} className="admin-settings-shortcuts" role="tablist" aria-label="User management sections">
                 {[
-                  ['Driver Rates', 'admin-team-settings'],
                   ['User accounts', 'admin-user-accounts'],
                   ...(isSuperadmin ? [['Partner Rates', 'admin-agreed-rates']] : []),
+                  ['Driver Rates', 'admin-team-settings'],
                   ['Pending Approvals', 'admin-pending-approvals'],
                   ['Admin access', 'admin-access-settings'],
                   ['Profile requests', 'admin-profile-requests'],

@@ -7373,7 +7373,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   const canRequestStaffPayment = isSuperadmin || staffRoles.some((item) => ['department_requester', 'operations_manager'].includes(item.role));
   const canViewStaffPaymentStatus = isSuperadmin || /(^|\\s)nadhih($|\\s)/i.test(String(staffProfile?.full_name || '').trim());
   const financeTabs = workspace === 'Admin'
-    ? ['Invoices', 'Expenses', 'Day-end', ...(canRequestStaffPayment ? ['Request payment'] : []), ...(canViewStaffPaymentStatus ? ['Payment status'] : []), 'Settings']
+    ? ['Invoices', 'Driver withdrawals', 'Expenses', 'Day-end', ...(canRequestStaffPayment ? ['Request payment'] : []), ...(canViewStaffPaymentStatus ? ['Payment status'] : []), 'Settings']
     : ['Invoices', 'Expenses', 'Reports', 'Settings'];
   const [activeFinanceTab, setActiveFinanceTab] = useState(() => {
     if(initialTab && financeTabs.includes(initialTab))return initialTab;
@@ -7418,6 +7418,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     if (mode !== 'management' || sectionOnly) return undefined;
     const target = (activeFinanceTab===initialTab && focusHeading) || {
       Invoices: 'Invoices',
+      'Driver withdrawals': 'Driver withdrawal requests',
       Expenses: 'Record business expense',
       'Day-end': 'Day-end report',
       Reports: 'Daily sales report',
@@ -8883,6 +8884,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         <nav aria-label="Finance sections" style={{ display: 'flex', alignItems: 'stretch', gap: 4, overflowX: 'auto', whiteSpace: 'nowrap', padding: '0 2px', marginBottom: 8, borderBottom: '1px solid #dfe7e2' }}>
           {[
             ['Invoices', 'Invoices & collections'],
+            ['Driver withdrawals', 'Driver withdrawal requests'],
             ['Expenses', 'Record business expense'],
             [workspace === 'Admin' ? 'Day-end' : 'Reports', workspace === 'Admin' ? 'Day-end report' : 'Daily sales report'],
             ...(canRequestStaffPayment ? [['Request payment', 'Request a payment']] : []),
@@ -9126,7 +9128,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           <p>None pending.</p>
         )}
       </section>}
-      {financeSectionVisible('Expenses','riders') && <section id="admin-withdrawal-requests" style={panel}>
+      {financeSectionVisible('Driver withdrawals','riders') && <section id="admin-withdrawal-requests" style={panel}>
         <h3>Driver withdrawal requests</h3>
         <p>New requests: <strong>{withdrawalRequests.filter((request) => request.status === 'pending').length}</strong> · Review bank details and record decisions.</p>
         {withdrawalRequests.length ? (

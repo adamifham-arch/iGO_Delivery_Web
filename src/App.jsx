@@ -8863,7 +8863,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           ))}
         </nav>
       )}
-      {mode === 'management' && !sectionOnly && <h2 className="visually-hidden">Invoices &amp; collections</h2>}
+
       {!liveMode && <div className="notice">Demo mode.</div>}
       {(!sectionOnly || sectionOnly==='invoices') && <section style={{ ...panel, marginTop: 8 }}>
         <h3>Invoices</h3>{mode === 'management' && !invoiceFilter && <>

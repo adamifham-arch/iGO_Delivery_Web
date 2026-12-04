@@ -4429,8 +4429,9 @@ function PartnerDeliveryPricingManagement() {
       {loading ? <p>Loading partner rates…</p> : visiblePartners.length ? visiblePartners.map((partner) => {
         const draft = drafts[partner.id] || { pricingMode: 'route', agreedDeliveryFee: '', packageSizeRates: {}, routePricingRates: {} };
         return (
-          <article key={partner.id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end', padding: 14, border: '1px solid var(--border, #d8dee8)', borderRadius: 12 }}>
-            <strong>{partner.name}</strong>
+          <details key={partner.id} style={{ border: '1px solid var(--border, #d8dee8)', borderRadius: 12, padding: 14 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{partner.name}</summary>
+            <article style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end', marginTop: 12 }}>
             <label>Rate type
               <select value={draft.pricingMode} onChange={(event) => updateDraft(partner.id, { pricingMode: event.target.value })}>
                 <option value="route">By delivery location · standard fees</option>
@@ -4473,7 +4474,8 @@ function PartnerDeliveryPricingManagement() {
             <label className="cod-toggle" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={Boolean(draft.codEnabled)} onChange={event => updateDraft(partner.id, { codEnabled: event.target.checked })} />Allow this partner to request cash on delivery (optional per package)</label>
             <button className="secondary-btn" type="button" disabled={Boolean(savingId)} onClick={() => void saveCodPermission(partner)}>{savingId === 'cod:' + partner.id ? 'Saving COD setting…' : 'Save COD permission'}</button>
             <button className="primary-btn" type="button" onClick={() => void save(partner)} disabled={Boolean(savingId)}>{savingId === partner.id ? 'Saving…' : 'Save rate'}</button>
-          </article>
+            </article>
+          </details>
         );
       }) : <div><p>{partners.length ? 'No matching partner.' : error ? 'Partner rates could not be loaded.' : 'No partner accounts yet.'}</p>{!partners.length && <button type="button" className="secondary-btn" onClick={()=>void refresh()}>Refresh partner rates</button>}</div>}
       <p style={{ margin: 0, color: '#748094' }}>Only sizes with a saved price appear when registering packages. Rate changes apply to new packages; registered package fees stay unchanged.</p>

@@ -4980,7 +4980,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
     (p) =>
       matchesFilter(p, filter) &&
       (area === 'All' || p.area === area) &&
-      [p.id, p.customer, p.phone, p.address, p.area, p.boatName, p.driver]
+      [p.id, p.packageNumber, p.trackingReference, p.partnerName, p.customer, p.phone, p.address, p.area, p.boatName, p.driver]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase())

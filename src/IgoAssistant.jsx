@@ -355,10 +355,10 @@ export default function IgoAssistant() {
                       </select></label>
                     )}
                     {partnerPricing?.codEnabled && <label>Cash on delivery (MVR, optional)<input type="number" min="0.01" max="999999" step="0.01" value={p.codAmount} onChange={e => editPackage(index, 'codAmount', e.target.value)} placeholder="Leave blank for no COD" /></label>}
-                    <small>{deliveryFee(partnerPricing, p.area, p.packageSize, p.routeFrom) == null ? 'Choose the required delivery details to see the fee.' : 'Delivery fee: MVR ' + deliveryFee(partnerPricing, p.area, p.packageSize) + (partnerPricing?.pricingMode === 'route' ? ' (Malé-origin default)' : '')}</small>
+                    <small>{deliveryFee(partnerPricing, p.area, p.packageSize, p.routeFrom) == null ? (partnerPricing?.pricingMode === 'route_matrix' ? 'Choose origin and destination to see the fee.' : 'Choose the required delivery details to see the fee.') : 'Delivery fee: MVR ' + deliveryFee(partnerPricing, p.area, p.packageSize, p.routeFrom) + (partnerPricing?.pricingMode === 'route' ? ' (Malé-origin default)' : '')}</small>
                   </details>
                 ))}
-                <button className="igo-ai-confirm" type="button" onClick={onConfirm} disabled={saving || !partnerPricing || pendingPackages.some(p => deliveryFee(partnerPricing, p.area, p.packageSize) == null || (p.codAmount && !validCod(p.codAmount)))}>{saving ? 'Registering…' : 'Confirm and register ' + pendingPackages.length + ' package(s)'}</button>
+                <button className="igo-ai-confirm" type="button" onClick={onConfirm} disabled={saving || !partnerPricing || pendingPackages.some(p => deliveryFee(partnerPricing, p.area, p.packageSize, p.routeFrom) == null || (p.codAmount && !validCod(p.codAmount)))}>{saving ? 'Registering…' : 'Confirm and register ' + pendingPackages.length + ' package(s)'}</button>
                 <button className="igo-ai-cancel" type="button" onClick={() => setPendingPackages([])}>Discard drafts</button>
               </div>
             )}

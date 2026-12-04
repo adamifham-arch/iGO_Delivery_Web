@@ -7600,6 +7600,8 @@ article.driver-delivery-card > details > summary { padding: 4px 0; font-weight: 
   cursor: not-allowed;
 }
 .package-list-pagination {
+  position: relative;
+  z-index: 1001;
   display: flex;
   align-items: center;
   justify-content: space-between;

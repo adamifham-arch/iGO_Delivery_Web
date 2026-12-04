@@ -3959,7 +3959,7 @@ function MainApp() {
                 </select>
                 <span aria-live="polite">{filtered.length} package(s)</span>
               </div>
-              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} />
+              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} />
             </>
           )}
 

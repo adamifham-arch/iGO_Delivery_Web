@@ -2783,7 +2783,7 @@ function MainApp() {
       return (
         <div className="public-site" data-theme={localStorage.getItem('igo-theme') === 'night' ? 'night' : 'day'}>
           <header className="public-header">
-            <a className="public-brand" href="#home" aria-label="iGO Delivery home"><img src="/igo-logo-icon.svg" alt="iGO Delivery" /><span>iGO Delivery</span></a>
+            <a className="public-brand" href="#home" aria-label="iGO Delivery home"><img src="/igo-logo-transparent-v2.png" alt="iGO Delivery" /><span>iGO Delivery</span></a>
             <nav aria-label="Main navigation"><button className="theme-toggle" type="button" aria-label="Switch to night mode" title="Switch to night mode" aria-pressed="false" onClick={(event) => { const site = event.currentTarget.closest('.public-site'); const night = site.dataset.theme !== 'night'; site.dataset.theme = night ? 'night' : 'day'; localStorage.setItem('igo-theme', night ? 'night' : 'day'); event.currentTarget.setAttribute('aria-pressed', String(night)); event.currentTarget.setAttribute('aria-label', night ? 'Switch to day mode' : 'Switch to night mode'); event.currentTarget.setAttribute('title', night ? 'Switch to day mode' : 'Switch to night mode'); event.currentTarget.textContent = night ? '☀' : '☾'; }}>{localStorage.getItem('igo-theme') === 'night' ? '☀' : '☾'}</button><button className="secondary-btn" type="button" onClick={() => { setDatabaseError(''); setAuthNotice(''); navigateAuthMode('register-partner'); }}>Register as a partner</button><button className="primary-btn" type="button" onClick={() => { setDatabaseError(''); setAuthNotice(''); navigateAuthMode('signin'); }}>Log in</button></nav>
           </header>
           <main id="home">
@@ -2796,7 +2796,7 @@ function MainApp() {
                   transition={slideshowTransition}
                   fallback={(
                     <div className="public-route-card" aria-hidden="true">
-                      <div className="public-route-heading"><img className="public-route-pin-logo" src="/igo-logo-icon.svg" alt="" /></div>
+                      <div className="public-route-heading"><img className="public-route-pin-logo" src="/igo-logo-transparent-v2.png" alt="" /></div>
                       <ol className="public-journey">
                         <li className="journey-order"><span>01</span><strong>Package registered</strong></li>
                         <li className="journey-pickup"><span>02</span><strong>Picked up</strong></li>
@@ -2953,7 +2953,7 @@ function MainApp() {
             }}
           >
             <img
-              src="/igo-logo-icon.svg"
+              src="/igo-logo-transparent-v2.png"
               alt="iGO Delivery"
               width="46"
               height="36"
@@ -9256,7 +9256,7 @@ function PublicPackageTracking({ token }) {
     : '';
   return <main className="public-tracking-page" style={{ minHeight: '100vh', display: 'grid', placeItems: 'start center', padding: '32px 16px', background: 'var(--page-bg, #f4f6f8)' }}>
     <section className="card" style={{ width: 'min(100%, 520px)', padding: 24, display: 'grid', gap: 12 }}>
-      <img src="/igo-logo-icon.svg" alt="iGO Delivery" width="64" height="48" style={{ objectFit: 'contain' }} />
+      <img src="/igo-logo-transparent-v2.png" alt="iGO Delivery" width="64" height="48" style={{ objectFit: 'contain' }} />
       <p className="eyebrow" style={{ margin: 0 }}>PACKAGE TRACKING</p>
       <h1 style={{ margin: 0, fontSize: 24 }}>Track your package</h1>
       {loading ? <p className="muted">Loading latest status…</p> : error ? <p role="alert" className="notice">{error}</p> : <>

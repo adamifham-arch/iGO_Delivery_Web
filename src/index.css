@@ -9028,3 +9028,9 @@ article.driver-delivery-card .driver-failed-attempt > summary { padding: 4px 0; 
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Keep the transparent high-resolution logo visible on its brand tile. */
+.public-brand img,
+.public-route-pin-logo,
+.dashboard-logo img { background-color: #ffeb00; }

@@ -66,7 +66,7 @@ function PrintableContent({ kind, partnerName, invoices, payments, codInvoiceAll
     <article className="igo-ledger-print-sheet">
       <header className="igo-ledger-paper-header">
         <div className="igo-ledger-paper-brand">
-          <img src="/igo-logo-icon.svg" alt="iGO - You order. I go." />
+          <img src="/igo-logo-transparent-v2.png" alt="iGO - You order. I go." />
         </div>
         <div className="igo-ledger-paper-company">
           <strong>{kind === 'invoice' ? 'INVOICE' : 'STATEMENT'}</strong>

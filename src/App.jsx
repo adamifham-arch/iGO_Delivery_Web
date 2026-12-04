@@ -3179,7 +3179,7 @@ function MainApp() {
               ? 'DRIVER WORKSPACE'
               : 'PARTNER WORKSPACE'}
           </div>
-          <h1 id="workspace-page-heading" tabIndex={-1} style={['User Management', 'Packages'].includes(page) ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
+          <h1 id="workspace-page-heading" tabIndex={-1} style={['User Management', 'Packages'].includes(page) ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' && workspace === 'Admin' ? 'Add Package for a Partner' : page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
           <p className="subtitle" style={['User Management', 'Packages'].includes(page) ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
             {workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
               ? 'Admin workspace.'
@@ -3554,7 +3554,11 @@ function MainApp() {
             </section>
           )}
 
-          {page === 'Register Package' && (
+          {page === 'Register Package' && workspace === 'Admin' && (
+            <AdminCustomerPackageCreator onCreated={(created) => setPackages((current) => [created, ...current])} />
+          )}
+
+          {page === 'Register Package' && workspace !== 'Admin' && (
             <>
                             <div className="package-import-actions">
                 {showForm && (
@@ -3894,8 +3898,8 @@ function MainApp() {
                 <button
                   className="primary-btn"
                   onClick={() => {
-                    setPage('Register Package');
-                    setShowForm(true);
+                    setPage(workspace === 'Admin' ? 'Add Package' : 'Register Package');
+                    setShowForm(workspace !== 'Admin');
                   }}
                 >
                   + Register

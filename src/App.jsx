@@ -680,7 +680,7 @@ function MainApp() {
     if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
     const tabs = Array.from(userManagementTabsRef.current?.querySelectorAll('[role="tab"]') || []);
     const current = tabs.findIndex((tab) => tab.dataset.target === activeUserManagementTab);
-    const nextIndex = dx > 0 ? current + 1 : current - 1;
+    const nextIndex = dx < 0 ? current + 1 : current - 1;
     const nextTab = tabs[nextIndex];
     if (!nextTab?.dataset.target) return;
     setActiveUserManagementTab(nextTab.dataset.target);

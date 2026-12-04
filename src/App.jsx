@@ -7381,6 +7381,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       return 'Invoices';
     }
   });
+  const financeSectionVisible = (tab, section) => (
+    sectionOnly ? sectionOnly === section : mode !== 'management' || activeFinanceTab === tab
+  );
   useEffect(() => {
     try {
       window.sessionStorage.setItem('igo-finance-tab', activeFinanceTab);
@@ -8865,7 +8868,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       )}
 
       {!liveMode && <div className="notice">Demo mode.</div>}
-      {(!sectionOnly || sectionOnly==='invoices') && <section style={{ ...panel, marginTop: 8 }}>
+      {financeSectionVisible('Invoices','invoices') && <section style={{ ...panel, marginTop: 8 }}>
         <h3>Invoices</h3>{mode === 'management' && !invoiceFilter && <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 14 }}>
             <span>
@@ -8967,7 +8970,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       </section>}
       {mode === 'management' && (
       <>
-      {(!sectionOnly || sectionOnly==='approvals') && <section id="admin-payment-review" style={panel}>
+      {financeSectionVisible('Invoices','approvals') && <section id="admin-payment-review" style={panel}>
         <h3>Payments awaiting review</h3>
         {paymentReviewFeedback && <p role={paymentReviewFeedback.type === 'error' ? 'alert' : 'status'} aria-live={paymentReviewFeedback.type === 'error' ? 'assertive' : 'polite'} className="notice" style={paymentReviewFeedback.type === 'error' ? { color: '#7f1d1d', background: '#fee2e2', border: '1px solid #fca5a5' } : undefined}>{paymentReviewFeedback.message}</p>}
         {pendingPayments.length ? (
@@ -9086,7 +9089,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           <p>None pending.</p>
         )}
       </section>}
-      {(!sectionOnly || sectionOnly==='riders') && <section id="admin-withdrawal-requests" style={panel}>
+      {financeSectionVisible('Expenses','riders') && <section id="admin-withdrawal-requests" style={panel}>
         <h3>Driver withdrawal requests</h3>
         <p>New requests: <strong>{withdrawalRequests.filter((request) => request.status === 'pending').length}</strong> · Review bank details and record decisions.</p>
         {withdrawalRequests.length ? (
@@ -9113,7 +9116,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           <p>No driver withdrawal requests.</p>
         )}
       </section>}
-      {(!sectionOnly || sectionOnly==='expenses') && <section style={panel}>
+      {financeSectionVisible('Expenses','expenses') && <section style={panel}>
         <h3>Record business expense</h3>
         <p>Record paid costs such as petrol, maintenance, or supplies.</p>
         <form onSubmit={recordExpense} className="finance-expense-form">
@@ -9125,9 +9128,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           <label>Receipt / reference (optional)<input value={expenseDraft.reference} onChange={(event) => setExpenseDraft((current) => ({ ...current, reference: event.target.value }))} /></label>
           <button style={buttonStyle} type="submit">Record paid expense</button>
         </form>
-        {sectionOnly==='expenses'&&<><h3>Recorded expenses</h3><div className="accounting-table"><table><thead><tr><th>Date</th><th>Category / description</th><th>Paid to</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{billing.expenses.map(e=><tr key={e.id}><td>{e.date||e.expenseDate||'—'}</td><td>{e.category} · {e.description}</td><td>{e.paidTo}</td><td>{money(e.amount)}</td><td>{e.reference||'—'}</td></tr>)}</tbody></table></div>{!billing.expenses.length&&<p>No recorded expenses.</p>}</>}
+        {financeSectionVisible('Expenses','expenses')&&<><h3>Recorded expenses</h3><div className="accounting-table"><table><thead><tr><th>Date</th><th>Category / description</th><th>Paid to</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{billing.expenses.map(e=><tr key={e.id}><td>{e.date||e.expenseDate||'—'}</td><td>{e.category} · {e.description}</td><td>{e.paidTo}</td><td>{money(e.amount)}</td><td>{e.reference||'—'}</td></tr>)}</tbody></table></div>{!billing.expenses.length&&<p>No recorded expenses.</p>}</>}
       </section>}
-      {(!sectionOnly || sectionOnly==='reports') && <>
+      {financeSectionVisible(workspace === 'Admin' ? 'Day-end' : 'Reports','reports') && <>
       {workspace === 'Admin' && <DayEndReport packages={packages} invoices={billing.invoices} payments={billing.payments} expenses={billing.expenses} withdrawals={withdrawalRequests} />}
       {workspace !== 'Admin' && (
       <section style={panel}>
@@ -9300,7 +9303,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         )}
       </section>}
 
-      {(!sectionOnly || sectionOnly==='bank') && <section style={panel}>
+      {financeSectionVisible('Settings','bank') && <section style={panel}>
         <h3>Payment account settings</h3>
         <p>
           Shown to partners on unpaid invoices. {liveMode ? 'Saved in the database.' : 'Saved in this demo workspace.'}

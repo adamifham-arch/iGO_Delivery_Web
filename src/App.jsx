@@ -7389,7 +7389,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     }
     if (mode !== 'management' || sectionOnly) return undefined;
     const target = (activeFinanceTab===initialTab && focusHeading) || {
-      Invoices: 'Invoices & collections',
+      Invoices: 'Invoices',
       Expenses: 'Record business expense',
       'Day-end': 'Day-end report',
       Reports: 'Daily sales report',
@@ -8845,7 +8845,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   return (
     <section style={{ paddingBottom: 28 }}>
       {mode === 'management' && !sectionOnly && (
-        <nav aria-label="Finance sections" style={{ display: 'flex', alignItems: 'stretch', gap: 4, overflowX: 'auto', whiteSpace: 'nowrap', padding: '0 2px', marginBottom: 18, borderBottom: '1px solid #dfe7e2' }}>
+        <nav aria-label="Finance sections" style={{ display: 'flex', alignItems: 'stretch', gap: 4, overflowX: 'auto', whiteSpace: 'nowrap', padding: '0 2px', marginBottom: 8, borderBottom: '1px solid #dfe7e2' }}>
           {[
             ['Invoices', 'Invoices & collections'],
             ['Expenses', 'Record business expense'],
@@ -8855,7 +8855,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
             <button
               key={target}
               type="button"
-              style={{ flex: '0 0 auto', padding: '12px 15px', background: 'transparent', color: activeFinanceTab === label ? '#155b43' : '#65736c', border: 0, borderBottom: activeFinanceTab === label ? '3px solid #17634b' : '3px solid transparent', borderRadius: 0, boxShadow: 'none', fontSize: 13, fontWeight: activeFinanceTab === label ? 700 : 600, cursor: 'pointer' }}
+              style={{ flex: '0 0 auto', padding: '8px 12px', background: 'transparent', color: activeFinanceTab === label ? '#155b43' : '#65736c', border: 0, borderBottom: activeFinanceTab === label ? '3px solid #17634b' : '3px solid transparent', borderRadius: 0, boxShadow: 'none', fontSize: 13, fontWeight: activeFinanceTab === label ? 700 : 600, cursor: 'pointer' }}
               onClick={() => setActiveFinanceTab(label)}
             >
               {label}
@@ -8863,9 +8863,9 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           ))}
         </nav>
       )}
-      {mode === 'management' && !sectionOnly && <h2>Invoices &amp; collections</h2>}
+      {mode === 'management' && !sectionOnly && <h2 className="visually-hidden">Invoices &amp; collections</h2>}
       {!liveMode && <div className="notice">Demo mode.</div>}
-      {(!sectionOnly || sectionOnly==='invoices') && <section style={panel}>
+      {(!sectionOnly || sectionOnly==='invoices') && <section style={{ ...panel, marginTop: 8 }}>
         <h3>Invoices</h3>{mode === 'management' && !invoiceFilter && <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 14 }}>
             <span>

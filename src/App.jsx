@@ -8868,7 +8868,12 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     </section>
   );
   return (
-    <section style={{ paddingBottom: 28 }}>
+    <section
+      style={{ paddingBottom: 28, touchAction: 'pan-y' }}
+      onTouchStart={startFinanceSwipe}
+      onTouchEnd={finishFinanceSwipe}
+      onTouchCancel={() => { financeSwipeStart.current = null; }}
+    >
       {mode === 'management' && !sectionOnly && (
         <nav aria-label="Finance sections" style={{ display: 'flex', alignItems: 'stretch', gap: 4, overflowX: 'auto', whiteSpace: 'nowrap', padding: '0 2px', marginBottom: 8, borderBottom: '1px solid #dfe7e2' }}>
           {[

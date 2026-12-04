@@ -228,9 +228,9 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
           <span>Due date <strong>{dateLabel(invoice.dueDate)}</strong></span>
         </div>
         <h4>{invoice.historical ? 'Historical invoice items' : 'Deliveries and extra charges'}</h4>
-        <div className="igo-ledger-scroll"><table><thead><tr><th>Delivery</th><th>Recipient</th><th>Destination / details</th><th>Fee</th></tr></thead>
-          <tbody>{(invoice.lines || []).map((line, k) => <tr key={line.id || line.packageId || k}><td>{invoice.historical ? 'Invoice item' : line.kind === 'charge' ? 'Extra charge' : (line.packageId || '—')}</td><td>{line.customer || '—'}</td><td>{line.description || line.area || '—'}</td><td>{money(line.amount)}</td></tr>)}
-          {!invoice.lines?.length && <tr><td colSpan="4">No item details recorded.</td></tr>}</tbody>
+        <div className="igo-ledger-scroll"><table><thead><tr><th>Delivery</th><th>Partner reference</th><th>Recipient</th><th>Destination / details</th><th>Fee</th></tr></thead>
+          <tbody>{(invoice.lines || []).map((line, k) => <tr key={line.id || line.packageId || k}><td>{invoice.historical ? 'Invoice item' : line.kind === 'charge' ? 'Extra charge' : (line.packageId || '—')}</td><td>{line.kind === 'charge' ? '—' : line.partnerTrackingReference || '—'}</td><td>{line.customer || '—'}</td><td>{line.description || line.area || '—'}</td><td>{money(line.amount)}</td></tr>)}
+          {!invoice.lines?.length && <tr><td colSpan="5">No item details recorded.</td></tr>}</tbody>
         </table></div>
         <h4>{showCod ? 'Confirmed payments and COD offsets' : 'Confirmed payments and adjustments'}</h4>
         <div className="igo-ledger-scroll"><table><thead><tr><th>Date</th><th>Reference</th><th>Allocated amount</th></tr></thead><tbody>

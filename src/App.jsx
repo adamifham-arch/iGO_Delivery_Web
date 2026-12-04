@@ -5479,7 +5479,7 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
     const created = Date.parse(p.createdAt || p.created_at || '');
     return Boolean(onEditPackage && p.dbId && p.status === 'Pending' && !p.assignedDriverId
       && !invoicedPackageIds.includes(String(p.id)) && Number.isFinite(created)
-      && now >= created && now - created <= 10 * 60 * 1000);
+      && now >= created && now - created <= 24 * 60 * 60 * 1000);
   };
   const beginEdit = p => {
     setEditingId(String(p.dbId));
@@ -5526,7 +5526,8 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
     <>
     <div className="ops-queue partner-package-list" aria-label="Partner packages, newest first">
       {visiblePackages.map(p => (
-        <details className="ops-package partner-package" key={p.dbId || p.id}>
+        <div className="partner-package-card" key={p.dbId || p.id}>
+        <details id={'partner-package-' + p.dbId} className="ops-package partner-package">
           <summary>
             <div>
               <strong>{p.id}{p.trackingReference && <> · {p.trackingReference}</>}</strong>
@@ -5586,12 +5587,13 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
               </form>
             ) : (
               <div className="partner-package-edit-availability">
-                <button type="button" className="secondary-btn" onClick={() => beginEdit(p)}>Edit package</button>
-                <small>You can edit for 10 minutes after registration while the package is pending and unassigned.</small>
+                <small>You can edit for 24 hours after registration while the package is pending, unassigned, and not invoiced.</small>
               </div>
             ))}
           </div>
         </details>
+        {canEdit(p) && editingId !== String(p.dbId) && <button type="button" className="partner-package-edit-card-action secondary-btn" onClick={() => { const card = document.getElementById('partner-package-' + p.dbId); if (card) card.open = true; beginEdit(p); }}>Edit</button>}
+        </div>
       ))}
     </div>
     {packages.length > pageSize && <div className="package-list-pagination" aria-label="Partner package pagination">

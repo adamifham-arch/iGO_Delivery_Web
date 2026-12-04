@@ -7421,6 +7421,8 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       Expenses: 'Record business expense',
       'Day-end': 'Day-end report',
       Reports: 'Daily sales report',
+      'Request payment': 'Request a payment',
+      'Payment status': 'Payment status',
       Settings: 'Payment account settings',
     }[activeFinanceTab];
     const timer = window.setTimeout(() => {

@@ -1,3 +1,5 @@
+Warning: fs was declared with const; use let for reassignable variables.
+Warning: p was declared with const; use let for reassignable variables.
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import HistoricalInvoiceForm from './HistoricalInvoiceForm';
@@ -8772,7 +8774,6 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
                 : 'No invoice cutoff is set. Automatic invoice generation is off.')}
             {!cutoffSaving && !cutoffFeedback && cutoffHasUnsavedChanges && <strong> Unsaved change — save to apply.</strong>}
           </p>
-          {workspace === 'Admin' && liveMode && <PartnerBillingFrequency adminUser={adminUser} cutoffVersion={savedInvoiceCutoff + String(invoiceCutoffMixed)} />}
           {readyPartners.length > 0 && (
             <section className="ready-partners" aria-labelledby="ready-partners-heading">
               <div className="ready-partners-heading">
@@ -8800,6 +8801,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
               </div>
             </section>
           )}
+          {workspace === 'Admin' && liveMode && <PartnerBillingFrequency adminUser={adminUser} cutoffVersion={savedInvoiceCutoff + String(invoiceCutoffMixed)} />}
         {!adminUser&&liveMode&&<form onSubmit={signInAdmin} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,alignItems:"end",marginBottom:12}}><label>Admin email<input type="email" autoComplete="username" required value={authEmail} onChange={(e)=>setAuthEmail(e.target.value)}/></label><label>Admin password<input type="password" autoComplete="current-password" required value={authPassword} onChange={(e)=>setAuthPassword(e.target.value)}/></label><button style={buttonStyle} type="submit" disabled={liveBusy}>{liveBusy?"Working…":"Sign in as admin"}</button></form>}{liveError&&<p role="alert" style={{color:"#8a2d2d"}}>{liveError}</p>}{liveMessage&&<p role="status">{liveMessage}</p>}</>}
         <PartnerInvoiceLedger
           invoices={billing.invoices}

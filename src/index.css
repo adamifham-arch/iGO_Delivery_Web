@@ -9041,3 +9041,43 @@ article.driver-delivery-card .driver-failed-attempt > summary { padding: 4px 0; 
 .public-brand img,
 .public-route-pin-logo,
 .dashboard-logo img { background-color: #ffeb00; }
+
+
+/* Compact admin driver share rows */
+article.driver-rate-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 10px !important;
+  border-radius: 12px !important;
+}
+article.driver-rate-card > div {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+article.driver-rate-card > div strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
+}
+article.driver-rate-card > label {
+  display: grid;
+  flex: 0 1 58%;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.2;
+}
+article.driver-rate-card input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  height: 36px;
+  padding: 6px 9px;
+  font-size: 14px;
+}

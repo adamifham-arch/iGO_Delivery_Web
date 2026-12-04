@@ -5663,15 +5663,8 @@ function AdminDriverRoster({ packages, liveMode = false }) {
       <div className="driver-delivery-list">
         {displayNames.map((name) => (
           <article
-            className="driver-delivery-card"
+            className="driver-delivery-card driver-rate-card"
             key={name}
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: 12,
-              alignItems: 'center',
-              flexWrap: 'wrap',
-            }}
           >
             <div>
               <strong>{name}</strong>

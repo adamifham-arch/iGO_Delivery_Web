@@ -220,6 +220,10 @@ button {
   scroll-margin-top: 50px;
 }
 
+.admin-settings-target[role="tabpanel"] {
+  touch-action: pan-y;
+}
+
 .app[data-theme="night"] .admin-settings-shortcuts {
   border-bottom-color: #334155;
   background: var(--surface, #1e293b);

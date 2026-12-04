@@ -660,6 +660,38 @@ function MainApp() {
   const browserHistoryAvailableRef = useRef(true);
   const page = navigation.page;
   const [activeUserManagementTab, setActiveUserManagementTab] = useState('admin-team-settings');
+  const userManagementTabsRef = useRef(null);
+  const userManagementTouchStartRef = useRef(null);
+  const handleUserManagementTouchStart = (event) => {
+    const startedOnTabStrip = event.currentTarget === userManagementTabsRef.current;
+    if (!startedOnTabStrip && event.target.closest?.('input, textarea, select, button, a, [contenteditable="true"]')) {
+      userManagementTouchStartRef.current = null;
+      return;
+    }
+    const touch = event.touches?.[0];
+    userManagementTouchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  };
+  const handleUserManagementTouchEnd = (event) => {
+    const start = userManagementTouchStartRef.current;
+    userManagementTouchStartRef.current = null;
+    const touch = event.changedTouches?.[0];
+    if (!start || !touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    const tabs = Array.from(userManagementTabsRef.current?.querySelectorAll('[role="tab"]') || []);
+    const current = tabs.findIndex((tab) => tab.dataset.target === activeUserManagementTab);
+    const nextIndex = dx < 0 ? current + 1 : current - 1;
+    const nextTab = tabs[nextIndex];
+    if (!nextTab?.dataset.target) return;
+    setActiveUserManagementTab(nextTab.dataset.target);
+    nextTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  };
+  const userManagementSwipeProps = {
+    onTouchStart: handleUserManagementTouchStart,
+    onTouchEnd: handleUserManagementTouchEnd,
+    onTouchCancel: () => { userManagementTouchStartRef.current = null; },
+  };
   const [notificationScrollRequest, setNotificationScrollRequest] = useState(null);
   const [workspace, setWorkspace] = useState(() => readSavedIgoNavigation()?.workspace || 'Partner');
   const workspaceRef = useRef('Partner');
@@ -3229,7 +3261,7 @@ function MainApp() {
 
           {page === 'User Management' && workspace === 'Admin' && (
             <section id="user-management" style={{ display: 'grid', gap: 16 }}>
-              <nav className="admin-settings-shortcuts" role="tablist" aria-label="User management sections">
+              <nav ref={userManagementTabsRef} className="admin-settings-shortcuts" role="tablist" aria-label="User management sections" {...userManagementSwipeProps}>
                 {[
                   ['Driver Rates', 'admin-team-settings'],
                   ['User accounts', 'admin-user-accounts'],
@@ -3266,13 +3298,13 @@ function MainApp() {
                   >{label}</button>
                 ))}
               </nav>
-              <div id="admin-team-settings-panel" role="tabpanel" aria-labelledby="admin-team-settings-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-team-settings'}><AdminDriverRoster packages={newestPackages} liveMode={Boolean(databaseProfile)} /></div>
-              <div id="admin-user-accounts-panel" role="tabpanel" aria-labelledby="admin-user-accounts-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-user-accounts'}><ManagedIgoAccounts /></div>
-              {isSuperadmin && <div id="admin-agreed-rates-panel" role="tabpanel" aria-labelledby="admin-agreed-rates-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-agreed-rates'}><PartnerDeliveryPricingManagement /></div>}
-              <div id="admin-pending-approvals-panel" role="tabpanel" aria-labelledby="admin-pending-approvals-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-pending-approvals'}><PendingIgoUserApprovals /></div>
-              <div id="admin-access-settings-panel" role="tabpanel" aria-labelledby="admin-access-settings-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-access-settings'}><SuperadminUserManagementAccess /></div>
-              <div id="admin-profile-requests-panel" role="tabpanel" aria-labelledby="admin-profile-requests-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-profile-requests'}><ProfileChangeRequests profile={databaseProfile} user={databaseUser} workspace={workspace} setNotice={setNotice} /></div>
-              <div id="admin-staff-access-panel" role="tabpanel" aria-labelledby="admin-staff-access-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-staff-access'}><StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="people" /></div>
+              <div id="admin-team-settings-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-team-settings-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-team-settings'}><AdminDriverRoster packages={newestPackages} liveMode={Boolean(databaseProfile)} /></div>
+              <div id="admin-user-accounts-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-user-accounts-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-user-accounts'}><ManagedIgoAccounts /></div>
+              {isSuperadmin && <div id="admin-agreed-rates-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-agreed-rates-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-agreed-rates'}><PartnerDeliveryPricingManagement /></div>}
+              <div id="admin-pending-approvals-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-pending-approvals-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-pending-approvals'}><PendingIgoUserApprovals /></div>
+              <div id="admin-access-settings-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-access-settings-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-access-settings'}><SuperadminUserManagementAccess /></div>
+              <div id="admin-profile-requests-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-profile-requests-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-profile-requests'}><ProfileChangeRequests profile={databaseProfile} user={databaseUser} workspace={workspace} setNotice={setNotice} /></div>
+              <div id="admin-staff-access-panel" role="tabpanel" {...userManagementSwipeProps} aria-labelledby="admin-staff-access-tab" className="admin-settings-target" hidden={activeUserManagementTab !== 'admin-staff-access'}><StaffOperations user={databaseUser} profile={databaseProfile} isOwner={isSuperadmin} view="people" /></div>
             </section>
           )}
 

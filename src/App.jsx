@@ -4075,11 +4075,17 @@ function MainApp() {
                               fontSize: 13,
                             }}
                           >
-                            <div>
+                            <div style={{ minWidth: 0 }}>
                               <strong style={{ fontSize: 14 }}>
                                 {p.id} ·{' '}
                                 {p.customer || p.customer_name || 'Customer'}
                               </strong>
+                              <div style={{ fontSize: 12, color: '#65736c', overflowWrap: 'anywhere' }}>
+                                Partner ref · {p.trackingReference || 'Not recorded'}
+                              </div>
+                              <div style={{ fontSize: 12, color: '#65736c', overflowWrap: 'anywhere' }}>
+                                Item · {p.item || p.item_description || 'Not recorded'}
+                              </div>
                               <div style={{ fontSize: 12 }}>{p.status}</div>
                             </div>
                             <strong style={{ fontSize: 13 }}>

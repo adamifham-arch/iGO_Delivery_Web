@@ -7699,6 +7699,16 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     return totals;
   }, new Map());
   const readyPartners = [...readyPartnerTotals.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const packagesForReadyPartner = (partner) => readyPackages.filter((packageItem) => {
+    const partnerId = String(packageItem.partnerId || packageItem.partner?.id || '');
+    if (partner.id) return partnerId === String(partner.id);
+    const partnerName = String(
+      packageItem.partnerName ||
+      (typeof packageItem.partner === 'string' ? packageItem.partner : packageItem.partner?.name) ||
+      'Partner not identified'
+    ).trim().toLocaleLowerCase();
+    return partnerName === partner.name.toLocaleLowerCase();
+  });
   const visibleReadyPartners = readyPartners.filter((partner) => partner.name.toLocaleLowerCase().includes(readyPartnerSearch.trim().toLocaleLowerCase()));
   const getPaid = (invoiceId) =>
     (liveMode
@@ -8882,7 +8892,22 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
                     {visibleReadyPartners.map((partner) => (
                       <tr key={partner.key}>
                         <th scope="row">{partner.name}{liveMode && !partner.id && <small className="ready-partner-warning">Partner account could not be identified; refresh before generating.</small>}</th>
-                        <td>{partner.count}</td>
+                        <td>
+                          <details className="ready-partner-packages">
+                            <summary>{partner.count} · View packages</summary>
+                            <div style={{ minWidth: 230, maxHeight: 260, overflowY: 'auto', padding: 8, border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff' }}>
+                              <small style={{ display: 'block', marginBottom: 6, color: '#64748b' }}>Delivered, uninvoiced packages included in this invoice</small>
+                              {packagesForReadyPartner(partner).map((packageItem) => (
+                                <div key={packageItem.dbId || packageItem.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '2px 12px', padding: '7px 0', borderTop: '1px solid #e2e8f0' }}>
+                                  <strong>{packageItem.displayId || packageItem.id}</strong>
+                                  <strong>{money(packageItem.fee ?? packageItem.delivery_fee ?? 0)}</strong>
+                                  <small style={{ gridColumn: '1 / -1', color: '#64748b' }}>{packageItem.customer || packageItem.customer_name || 'Customer'} · {packageItem.area || 'Area not recorded'}{packageItem.trackingReference ? ' · ' + packageItem.trackingReference : ''}</small>
+                                </div>
+                              ))}
+                              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, paddingTop: 7, borderTop: '1px solid #cbd5e1' }}><strong>Total</strong><strong>{money(partner.amount)}</strong></div>
+                            </div>
+                          </details>
+                        </td>
                         <td>{money(partner.amount)}</td>
                         <td><button type="button" style={buttonStyle} onClick={() => generateInvoices(partner.id || null, partner.name)} disabled={liveBusy || (liveMode && (!adminUser || !partner.id))} title={liveMode && !partner.id ? 'Partner account ID is missing' : undefined}>{liveBusy ? 'Generating…' : 'Generate invoice'}</button></td>
                       </tr>

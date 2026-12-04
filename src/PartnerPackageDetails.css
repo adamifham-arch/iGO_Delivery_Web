@@ -60,4 +60,4 @@
 .partner-package-card{position:relative}
 .partner-package-card:has(.partner-package-edit-card-action) .partner-package>summary{padding-bottom:42px}
 .partner-package-edit-card-action{position:absolute;right:12px;bottom:7px;z-index:2;padding:5px 10px!important;font-size:12px!important;min-height:30px!important}
-.partner-package-card:has(.partner-package>details[open]) .partner-package-edit-card-action{display:none}
+.partner-package-card:has(> .partner-package[open]) .partner-package-edit-card-action{display:none}

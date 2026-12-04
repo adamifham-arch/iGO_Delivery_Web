@@ -4977,10 +4977,10 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
   const count = (value) =>
     packages.filter((p) => matchesFilter(p, value)).length;
   const packageSearch = query.trim().toLowerCase();
-  const referenceRange = packageSearch.match(/(?:[a-z]+\\s*)?0*(\\d{1,4})\\s*[-–]\\s*(?:[a-z]+\\s*)?0*(\\d{1,4})/i);
-  const referenceNumberQuery = packageSearch.match(/[a-z]+\\s*[/\\s-]*0*(\\d{1,6})/i);
+  const referenceRange = packageSearch.match(/(?:[a-z]+\s*)?0*(\d{1,4})\s*[-–]\s*(?:[a-z]+\s*)?0*(\d{1,4})/i);
+  const referenceNumberQuery = packageSearch.match(/[a-z]+\s*[/\s-]*0*(\d{1,6})/i);
   const filtered = packages.filter((p) => {
-    const referenceNumber = Number(String(p.trackingReference || '').replace(/\\D/g, ''));
+    const referenceNumber = Number(String(p.trackingReference || '').replace(/\D/g, ''));
     const textMatch = [p.id, p.packageNumber, p.trackingReference, p.partnerName, p.customer, p.phone, p.address, p.area, p.boatName, p.driver]
       .join(' ')
       .toLowerCase()

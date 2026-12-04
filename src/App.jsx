@@ -3227,12 +3227,7 @@ function MainApp() {
           )}
 
           {page === 'User Management' && workspace === 'Admin' && (
-            <section id="user-management" style={{ display: 'grid', gap: 20 }}>
-              <header>
-                <p className="eyebrow">ADMIN WORKSPACE</p>
-                
-                <p>Invite users, review pending accounts, and manage profile change requests.</p>
-              </header>
+            <section id="user-management" style={{ display: 'grid', gap: 16 }}>
               <nav className="admin-settings-shortcuts" aria-label="User management sections">
                 {[
                   ['Driver Rates', 'admin-team-settings'],

@@ -250,13 +250,23 @@ function InvoiceDetail({ invoice, payments, codInvoiceAllocations = [], isAdmin,
   );
 }
 
-export default function PartnerInvoiceLedger({ invoices = [], payments = [], codInvoiceAllocations = [], partnerCredits = {}, accountName = '', accountNumber = '', workspace = 'Admin', liveMode = false, canManageDueDates = false, onDueDateChanged, showCod = workspace === 'Admin', initialFilter = 'outstanding' }) {
+export default function PartnerInvoiceLedger({ invoices = [], payments = [], codInvoiceAllocations = [], partnerCredits = {}, accountName = '', accountNumber = '', workspace = 'Admin', liveMode = false, canManageDueDates = false, onDueDateChanged, showCod = workspace === 'Admin', initialFilter = 'outstanding', initialPartnerId = '', initialPartnerRequest = 0, anchorId }) {
   const isAdmin = workspace === 'Admin';
   const [partners, setPartners] = useState([]);
   const [selectedPartner, setSelectedPartner] = useState('all');
   const [actualPartnerId, setActualPartnerId] = useState(null);
   const [filter, setFilter] = useState(initialFilter);
   const [search, setSearch] = useState('');
+  useEffect(() => {
+    if (!initialPartnerId || !initialPartnerRequest) return;
+    setSelectedPartner(String(initialPartnerId));
+    setFilter('all');
+    setSearch('');
+    setPeriod('all');
+    setFrom('');
+    setTo('');
+    setLoadError('');
+  }, [initialPartnerId, initialPartnerRequest]);
   const [period,setPeriod]=useState('all'),[from,setFrom]=useState(''),[to,setTo]=useState('');
   const [sort,setSort]=useState('newest'),[pageSize,setPageSize]=useState(10),[page,setPage]=useState(1);
   useEffect(()=>setPage(1),[selectedPartner,filter,search,period,from,to,sort,pageSize]);
@@ -349,7 +359,7 @@ export default function PartnerInvoiceLedger({ invoices = [], payments = [], cod
   const exportInvoice = (invoice) => setPrintDoc({ kind: 'invoice', partnerName: invoice.partner || partnerName, invoices: [invoice], payments: visiblePayments, codInvoiceAllocations: visibleCodAllocations, credit: 0, accountName, accountNumber, showCod });
 
   return (
-    <section className="igo-ledger" aria-label={isAdmin ? 'Partner invoice balances and collections' : 'Your invoice balances and statement'}>
+    <section id={anchorId || undefined} className="igo-ledger" aria-label={isAdmin ? 'Partner invoice balances and collections' : 'Your invoice balances and statement'}>
       <header className="igo-ledger-header">
         <div><span className="igo-ledger-overline">ACCOUNTS RECEIVABLE</span><h3>{isAdmin ? 'Partner balances' : 'Your invoice breakdown'}</h3><p>{showCod ? 'Outstanding balances reflect confirmed transfers and admin-approved COD offsets.' : 'Outstanding balances reflect confirmed payments and approved adjustments.'}</p></div>
         <button type="button" className="igo-ledger-statement-button" onClick={exportStatement} disabled={isAdmin && selectedPartner === 'all'}>Outstanding statement (PDF)</button>

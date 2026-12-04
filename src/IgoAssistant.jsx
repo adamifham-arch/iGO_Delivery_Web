@@ -10,15 +10,16 @@ const sizeLabels = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large' };
 const configuredSizes = pricing => Object.keys(sizeLabels).filter(size => Number.isFinite(Number(pricing?.packageSizeRates?.[size])) && Number(pricing.packageSizeRates[size]) > 0);
 const allowedAreas = pricing => pricing?.pricingMode === 'package_size' ? ['Malé', 'Hulhumalé', 'Boat'] : areas;
 const validCod = value => /^\d{1,6}(?:\.\d{1,2})?$/.test(String(value).trim()) && Number(value) > 0;
-function deliveryFee(pricing, area, size) {
+function deliveryFee(pricing, area, size, routeFrom = '') {
   if (!pricing || !allowedAreas(pricing).includes(area)) return null;
   if (pricing.pricingMode === 'package_size') return configuredSizes(pricing).includes(size) ? Number(pricing.packageSizeRates[size]) : null;
   if (pricing.pricingMode === 'agreed_flat') return Number.isFinite(Number(pricing.agreedDeliveryFee)) && Number(pricing.agreedDeliveryFee) > 0 ? Number(pricing.agreedDeliveryFee) : null;
+  if (pricing.pricingMode === 'route_matrix') { const fee = Number(pricing.routePricingRates?.[routeFrom]?.[area]); return Number.isFinite(fee) && fee > 0 ? fee : null; }
   return pricing.pricingMode === 'route' ? feeByArea[area] ?? null : null;
 }
-const pricingKey = p => JSON.stringify([p?.pricingMode, Number(p?.agreedDeliveryFee || 0), configuredSizes(p).map(size => [size, Number(p.packageSizeRates[size])]), Boolean(p?.codEnabled)]);
+const pricingKey = p => JSON.stringify([p?.pricingMode, Number(p?.agreedDeliveryFee || 0), configuredSizes(p).map(size => [size, Number(p.packageSizeRates[size])]), p?.routePricingRates || {}, Boolean(p?.codEnabled)]);
 const emptyMessages = [{ role: 'assistant', content: 'Hello! I’m the iGO AI assistant. Ask me about our delivery services, or sign in to get help with your workspace.' }];
-const blank = { customer: '', phone: '', area: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', item: '', notes: '', packageSize: '', codAmount: '', trackingReference: '' };
+const blank = { customer: '', phone: '', area: '', routeFrom: '', address: '', boatName: '', boatLocation: '', departureTime: '', landmark: '', item: '', notes: '', packageSize: '', codAmount: '', trackingReference: '' };
 
 function currentWorkspace() {
   try {
@@ -204,7 +205,7 @@ export default function IgoAssistant() {
         if (currentId !== payload.partnerId) throw new Error('Your partner account changed. Please start a new draft.');
         setPartnerPricing(payload.partnerPricing);
         setDraftPartnerId(payload.partnerId);
-        setPendingPackages(payload.packages.map(p => ({ ...blank, ...p, area: payload.partnerPricing.pricingMode === 'package_size' && String(p.area).startsWith('Hulhumalé Phase') ? 'Hulhumalé' : p.area, packageSize: configuredSizes(payload.partnerPricing).includes(p.packageSize) ? p.packageSize : '', codAmount: payload.partnerPricing.codEnabled && validCod(p.codAmount) ? p.codAmount : '' })));
+        setPendingPackages(payload.packages.map(p => ({ ...blank, ...p, area: payload.partnerPricing.pricingMode === 'package_size' && String(p.area).startsWith('Hulhumalé Phase') ? 'Hulhumalé' : p.area, routeFrom: areas.includes(p.routeFrom) ? p.routeFrom : '', packageSize: configuredSizes(payload.partnerPricing).includes(p.packageSize) ? p.packageSize : '', codAmount: payload.partnerPricing.codEnabled && validCod(p.codAmount) ? p.codAmount : '' })));
       }
     } catch (e) {
       if (scopeVersion.current === version && currentWorkspace() === activeWorkspace) setError(e.message || 'Could not contact the assistant.');
@@ -256,12 +257,12 @@ export default function IgoAssistant() {
       if (p.area === 'Boat' && !p.boatName.trim()) throw new Error('Package ' + (index + 1) + ': enter the boat name.');
       if (p.area !== 'Boat' && !p.address.trim()) throw new Error('Package ' + (index + 1) + ': enter the delivery address.');
       if (p.departureTime.trim() && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(p.departureTime.trim())) throw new Error('Package ' + (index + 1) + ': use 24-hour HH:MM departure time.');
-      const fee = deliveryFee(partnerPricing, p.area, p.packageSize);
+      const fee = deliveryFee(partnerPricing, p.area, p.packageSize, p.routeFrom);
       if (fee == null) throw new Error('Package ' + (index + 1) + ': ' + (partnerPricing.pricingMode === 'package_size' ? 'choose a configured package size.' : 'delivery rate is unavailable.'));
       if (p.codAmount && (!partnerPricing.codEnabled || !validCod(p.codAmount))) throw new Error('Package ' + (index + 1) + ': enter a valid COD amount.');
       return {
         customer: p.customer.trim(), phone, trackingReference: p.trackingReference.trim(),
-        area: p.area,
+        area: p.area, routeFrom: partnerPricing.pricingMode === 'route_matrix' ? p.routeFrom : '',
         address: p.area === 'Boat' ? p.boatName.trim() : p.address.trim(),
         boatName: p.area === 'Boat' ? p.boatName.trim() : '',
         boatLocation: p.area === 'Boat' ? p.boatLocation.trim() : '',
@@ -331,6 +332,7 @@ export default function IgoAssistant() {
                     <label>Recipient name<input value={p.customer} onChange={e => editPackage(index, 'customer', e.target.value)} maxLength={100} /></label>
                     <label>Recipient phone<input type="tel" value={p.phone} onChange={e => editPackage(index, 'phone', e.target.value)} maxLength={20} /></label>
                     <label>Destination<select value={p.area} onChange={e => editPackage(index, 'area', e.target.value)}><option value="">Select destination</option>{allowedAreas(partnerPricing).map(a => <option key={a}>{a}</option>)}</select></label>
+                    {partnerPricing?.pricingMode === 'route_matrix' && <label>From location *<select value={p.routeFrom} onChange={e => editPackage(index, 'routeFrom', e.target.value)}><option value="">Choose origin</option>{areas.map(a => <option key={a}>{a}</option>)}</select></label>}
                     {p.area === 'Boat' ? (
                       <>
                         <label>Boat name<input value={p.boatName} onChange={e => editPackage(index, 'boatName', e.target.value)} /></label>
@@ -353,7 +355,7 @@ export default function IgoAssistant() {
                       </select></label>
                     )}
                     {partnerPricing?.codEnabled && <label>Cash on delivery (MVR, optional)<input type="number" min="0.01" max="999999" step="0.01" value={p.codAmount} onChange={e => editPackage(index, 'codAmount', e.target.value)} placeholder="Leave blank for no COD" /></label>}
-                    <small>{deliveryFee(partnerPricing, p.area, p.packageSize) == null ? 'Choose the required delivery details to see the fee.' : 'Delivery fee: MVR ' + deliveryFee(partnerPricing, p.area, p.packageSize) + (partnerPricing?.pricingMode === 'route' ? ' (Malé-origin default)' : '')}</small>
+                    <small>{deliveryFee(partnerPricing, p.area, p.packageSize, p.routeFrom) == null ? 'Choose the required delivery details to see the fee.' : 'Delivery fee: MVR ' + deliveryFee(partnerPricing, p.area, p.packageSize) + (partnerPricing?.pricingMode === 'route' ? ' (Malé-origin default)' : '')}</small>
                   </details>
                 ))}
                 <button className="igo-ai-confirm" type="button" onClick={onConfirm} disabled={saving || !partnerPricing || pendingPackages.some(p => deliveryFee(partnerPricing, p.area, p.packageSize) == null || (p.codAmount && !validCod(p.codAmount)))}>{saving ? 'Registering…' : 'Confirm and register ' + pendingPackages.length + ' package(s)'}</button>

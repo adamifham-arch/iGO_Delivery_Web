@@ -65,6 +65,7 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
   const [queueStatusFilter, setQueueStatusFilter] = useState('all');
   const [queuePage, setQueuePage] = useState(0);
   const [queueView, setQueueView] = useState('cards');
+  const [financeTab, setFinanceTab] = useState('request');
   const [draft, setDraft] = useState({ departmentId: assignments[0]?.department_id || '', category: 'Supplies', description: '', payee: '', amount: '', dueDate: '' });
   const [assignmentDraft, setAssignmentDraft] = useState({ userId: '', departmentId: assignments[0]?.department_id || '', role: 'department_requester' });
   const canManage = isOwner || roles.has('people_manager');
@@ -72,6 +73,9 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
   const canPay = isOwner || roles.has('payment_officer');
   const canRequest = isOwner || roles.has('department_requester') || roles.has('operations_manager');
   const canViewPaymentStatus = isOwner || /(^|\\s)nadhih($|\\s)/i.test(String(profile?.full_name || '').trim());
+  const activeFinanceTab = canRequest ? financeTab : 'status';
+  const financeTabsStyle = { display: 'flex', gap: 6, overflowX: 'auto', whiteSpace: 'nowrap', borderBottom: '1px solid #dfe7e2', marginBottom: 12, paddingBottom: 6 };
+  const financeTabButton = (active) => ({ border: active ? '0' : '1px solid #d8dee8', borderBottom: active ? '3px solid #145b43' : undefined, borderRadius: 8, background: active ? '#eaf4ef' : '#fff', color: active ? '#145b43' : '#334155', padding: '8px 12px', fontWeight: 700, whiteSpace: 'nowrap' });
 
   const refresh = async () => {
     setError('');
@@ -308,7 +312,12 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       </div>}
     </section>}
 
-    {showFinance && canRequest && <section style={card}>
+    {showFinance && (canRequest || canViewPaymentStatus) && <nav aria-label="Finance payment sections" style={financeTabsStyle}>
+      {canRequest && <button type="button" style={financeTabButton(activeFinanceTab === 'request')} aria-pressed={activeFinanceTab === 'request'} onClick={() => setFinanceTab('request')}>Request a payment</button>}
+      {canViewPaymentStatus && <button type="button" style={financeTabButton(activeFinanceTab === 'status')} aria-pressed={activeFinanceTab === 'status'} onClick={() => setFinanceTab('status')}>Payment status</button>}
+    </nav>}
+
+    {showFinance && canRequest && activeFinanceTab === 'request' && <section style={card}>
       <h3>Request a payment</h3>
       <form onSubmit={submitRequest} className="finance-expense-form">
         <label>Department<select required value={draft.departmentId} onChange={(event) => setDraft({ ...draft, departmentId: event.target.value })}><option value="">Choose department</option>{departments.filter((department) => department.active && (isOwner || roles.has('people_manager') || assignments.some((item) => item.department_id === department.id))).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
@@ -321,7 +330,7 @@ export function StaffOperations({ user, profile, isOwner = false, view = 'all' }
       </form>
     </section>}
 
-    {showFinance && canViewPaymentStatus && <section id="staff-payment-status" style={card}>
+    {showFinance && canViewPaymentStatus && activeFinanceTab === 'status' && <section id="staff-payment-status" style={card}>
       <div className="staff-payment-status-heading">
         <div><h3>Payment status</h3><p>Finance can review requests. Payment officers see finance-approved payouts only.</p></div>
         <button type="button" onClick={() => void refresh()}>Refresh</button>

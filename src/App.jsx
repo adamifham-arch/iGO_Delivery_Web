@@ -4679,8 +4679,8 @@ function ManagedIgoAccounts() {
                   }}
                 >{isAdmin && superadminIds.includes(account.accountId) ? 'Superadmin' : isAdmin ? (account.adminRole === 'staff' ? 'Staff' : 'Admin') : account.status}</span>
                 {isAdmin && canPromoteAdmins && !superadminIds.includes(account.accountId) && !account.workspaceAccessReady && <p style={{ flex: '1 1 100%' }}>Apply the admin workspace access database update to manage this account.</p>}
-                {isAdmin && canPromoteAdmins && !superadminIds.includes(account.accountId) && account.workspaceAccessReady && <div className="managed-admin-access" style={{ flex: '1 1 100%', border: '1px solid #64748b', borderRadius: 12, padding: 12 }}>
-                  <strong>Admin and staff access</strong>
+                {isAdmin && canPromoteAdmins && !superadminIds.includes(account.accountId) && account.workspaceAccessReady && <details className="managed-admin-access" style={{ flex: '1 1 100%', border: '1px solid #64748b', borderRadius: 12, padding: 12 }}>
+                  <summary style={{ cursor: 'pointer' }}><strong>Admin and staff access</strong></summary>
                   <p style={{ margin: '6px 0' }}>Staff mode keeps only assigned staff tools. Admin mode restores admin functions.</p>
                   <label style={{ display: 'block', marginTop: 8 }}>Account mode
                     <select value={accessDrafts[account.accountId]?.role || account.adminRole || 'admin'} onChange={(event) => {
@@ -4712,7 +4712,7 @@ function ManagedIgoAccounts() {
                   <button type="button" className="primary-btn" style={{ marginTop: 8 }} disabled={busyId === account.accountId} onClick={() => saveAdminAccess(account)}>
                     {busyId === account.accountId ? 'Saving…' : 'Save access'}
                   </button>
-                </div>}
+                </details>}
                 {isAdmin && canPromoteAdmins && account.adminRole === 'admin' && !superadminIds.includes(account.accountId) && <button
                   type="button"
                   className="primary-btn"

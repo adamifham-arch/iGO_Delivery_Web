@@ -5313,7 +5313,6 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                       <input
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         required={!draft.handoverPhoto}
                         onChange={(e) => selectPhoto(p, e.target.files?.[0])}
                         aria-label={`Boat handover photo for ${p.id}`}

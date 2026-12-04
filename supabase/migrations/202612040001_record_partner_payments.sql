@@ -139,7 +139,7 @@ begin
   if nullif(pg_catalog.btrim(coalesce(p_receipt_path,'')),'') is null then raise exception 'Attach the payment slip'; end if;
   select count(distinct selected.invoice_id) into v_unique_count from unnest(p_invoice_ids) as selected(invoice_id);
   if v_unique_count<>cardinality(p_invoice_ids) then raise exception 'An invoice can only be selected once'; end if;
-  if not exists(select 1 from public.storage.objects o where o.bucket_id='igo-delivery-files'
+  if not exists(select 1 from storage.objects o where o.bucket_id='igo-delivery-files'
       and o.name=p_receipt_path and (storage.foldername(o.name))[1]=auth.uid()::text) then
     raise exception 'The uploaded payment slip could not be verified';
   end if;

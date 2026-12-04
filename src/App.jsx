@@ -1,5 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
-Warning: p was declared with const; use let for reassignable variables.
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import HistoricalInvoiceForm from './HistoricalInvoiceForm';

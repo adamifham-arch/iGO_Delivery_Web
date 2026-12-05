@@ -6,10 +6,42 @@ const gap = 6;
 const dragThreshold = 8;
 const controls = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]';
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+const edges = ['right', 'left', 'bottom', 'top'];
+const isSide = edge => edge === 'left' || edge === 'right';
+const fraction = (n, max) => (clamp(n, margin, max) - margin) / Math.max(1, max - margin);
+
+function dockNearest(x, y, { maxX, maxY }) {
+  x = clamp(x, margin, maxX);
+  y = clamp(y, margin, maxY);
+  const distances = { right: maxX - x, left: x - margin, bottom: maxY - y, top: y - margin };
+  const edge = edges.reduce((nearest, option) => distances[option] < distances[nearest] ? option : nearest);
+  return { edge, along: isSide(edge) ? fraction(y, maxY) : fraction(x, maxX) };
+}
+
+function nearestClearOffset(intervals, preferred, size, max) {
+  intervals.sort((a, b) => a[0] - b[0]);
+  let before = preferred;
+  let after = preferred;
+  for (let i = intervals.length - 1; i >= 0; i--) {
+    const [start, end] = intervals[i];
+    if (end + gap > before && start - gap < before + size) before = start - gap - size;
+  }
+  for (const [start, end] of intervals) {
+    if (end + gap > after && start - gap < after + size) after = end + gap;
+  }
+  const beforeValid = before >= margin;
+  const afterValid = after <= max;
+  if (!beforeValid && !afterValid) return null;
+  return beforeValid && (!afterValid || preferred - before <= after - preferred) ? before : after;
+}
 
 function loadPosition() {
   try {
     const pos = JSON.parse(localStorage.getItem(positionKey));
+    if (edges.includes(pos?.edge) && Number.isFinite(pos.along)) {
+      return { edge: pos.edge, along: clamp(pos.along, 0, 1) };
+    }
+    // Convert any location saved before the launcher snapped to edges.
     if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) {
       return { x: clamp(pos.x, 0, 1), y: clamp(pos.y, 0, 1) };
     }
@@ -57,12 +89,9 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
       launcher.style.setProperty('--igo-ai-dy', dy + 'px');
     };
 
-    const remember = (x, y, base) => {
-      position.current = {
-        x: (clamp(x, margin, base.maxX) - margin) / Math.max(1, base.maxX - margin),
-        y: (clamp(y, margin, base.maxY) - margin) / Math.max(1, base.maxY - margin),
-      };
-      savePosition(position.current);
+    const remember = pos => {
+      position.current = pos;
+      savePosition(pos);
     };
 
     const update = () => {
@@ -70,28 +99,55 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
       if (drag?.moved) return;
       const base = geometry();
       const { width, height } = base.rect;
+      const saved = position.current;
+      if (saved && !saved.edge) {
+        remember(dockNearest(margin + saved.x * (base.maxX - margin), margin + saved.y * (base.maxY - margin), base));
+      }
       const pos = position.current;
-      const x = pos ? margin + pos.x * (base.maxX - margin) : base.x;
-      const y = pos ? margin + pos.y * (base.maxY - margin) : base.y;
-      const boxes = Array.from(main.querySelectorAll(controls), el => el.getBoundingClientRect())
-        .filter(r => r.width && r.height && r.bottom > 0 && r.top < window.innerHeight
-          && r.right + gap > x && r.left - gap < x + width)
-        .sort((a, b) => a.top - b.top);
-      let above = y;
-      let below = y;
-      for (let i = boxes.length - 1; i >= 0; i--) {
-        const r = boxes[i];
-        if (r.bottom + gap > above && r.top - gap < above + height) above = r.top - gap - height;
+      const edge = pos?.edge || 'right';
+      const side = isSide(edge);
+      const x = !pos ? base.x : side
+        ? (edge === 'left' ? margin : base.maxX)
+        : margin + pos.along * (base.maxX - margin);
+      const y = !pos ? base.y : side
+        ? margin + pos.along * (base.maxY - margin)
+        : (edge === 'top' ? margin : base.maxY);
+
+      // Keep controls tappable by sliding along the chosen edge. If that entire
+      // edge is blocked, use the nearest clear edge until the page moves.
+      const boxes = [];
+      for (const el of main.querySelectorAll(controls)) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height && r.bottom > 0 && r.top < window.innerHeight
+          && r.right > 0 && r.left < document.documentElement.clientWidth) boxes.push(r);
       }
-      for (const r of boxes) {
-        if (r.bottom + gap > below && r.top - gap < below + height) below = r.bottom + gap;
+      const clearPoint = (candidate, left, top) => {
+        const vertical = isSide(candidate);
+        const intervals = boxes.filter(r => vertical
+          ? r.right + gap > left && r.left - gap < left + width
+          : r.bottom + gap > top && r.top - gap < top + height
+        ).map(r => vertical ? [r.top, r.bottom] : [r.left, r.right]);
+        const offset = nearestClearOffset(intervals, vertical ? top : left,
+          vertical ? height : width, vertical ? base.maxY : base.maxX);
+        return offset === null ? null : vertical ? [left, offset] : [offset, top];
+      };
+      let clear = clearPoint(edge, x, y);
+      if (!clear) {
+        let nearest = Infinity;
+        for (const candidate of edges) {
+          if (candidate === edge) continue;
+          const left = candidate === 'left' ? margin : candidate === 'right' ? base.maxX : clamp(x, margin, base.maxX);
+          const top = candidate === 'top' ? margin : candidate === 'bottom' ? base.maxY : clamp(y, margin, base.maxY);
+          const point = clearPoint(candidate, left, top);
+          const distance = point ? Math.hypot(point[0] - x, point[1] - y) : Infinity;
+          if (distance < nearest) {
+            nearest = distance;
+            clear = point;
+          }
+        }
       }
-      const canGoAbove = above >= margin;
-      const canGoBelow = below <= base.maxY;
-      const clear = canGoAbove || canGoBelow;
-      const bestY = canGoAbove && (!canGoBelow || y - above <= below - y) ? above : below;
       launcher.toggleAttribute('data-igo-ai-no-clearance', !clear);
-      place(x, clear ? bestY : y, base);
+      place(clear?.[0] ?? x, clear?.[1] ?? y, base);
     };
 
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
@@ -116,25 +172,30 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
       if (!drag || event.pointerId !== drag.id) return;
       if (drag.moved && event.type === 'pointerup') {
         const base = geometry();
-        remember(base.rect.left, base.rect.top, base);
+        remember(dockNearest(base.rect.left, base.rect.top, base));
       }
       drag = null;
       schedule();
     };
     const onKey = event => {
-      const base = geometry();
-      let { left, top } = base.rect;
-      if (event.key === 'ArrowLeft') left -= 24;
-      else if (event.key === 'ArrowRight') left += 24;
-      else if (event.key === 'ArrowUp') top -= 24;
-      else if (event.key === 'ArrowDown') top += 24;
-      else if (event.key !== 'Home') return;
+      const direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[event.key];
+      if (!direction && event.key !== 'Home') return;
       event.preventDefault();
-      if (event.key === 'Home') {
-        position.current = null;
-        savePosition(null);
-      } else {
-        remember(left, top, base);
+      if (event.key === 'Home') remember(null);
+      else {
+        const base = geometry();
+        const edge = position.current?.edge || 'right';
+        const side = isSide(edge);
+        const slide = side !== isSide(direction);
+        const nextEdge = slide ? edge : direction;
+        const nextSide = isSide(nextEdge);
+        const step = slide ? (direction === 'left' || direction === 'top' ? -24 : 24) : 0;
+        remember({
+          edge: nextEdge,
+          along: nextSide
+            ? fraction(base.rect.top + step, base.maxY)
+            : fraction(base.rect.left + step, base.maxX),
+        });
       }
       schedule();
     };

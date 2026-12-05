@@ -15,8 +15,17 @@ async function loadAllRows(makeQuery) {
   }
 }
 
-export default function CodSettlementManagement({ workspace = 'Partner' }) {
+function CodBalanceAction({ compact, label, children }) {
+  if (!compact) return children;
+  return <details style={{ border: '1px solid var(--border, #dce3e9)', borderRadius: 10, padding: '0 10px' }}>
+    <summary style={{ minHeight: 44, alignContent: 'center', cursor: 'pointer', fontWeight: 700 }}>{label}</summary>
+    <div style={{ padding: '4px 0 10px' }}>{children}</div>
+  </details>;
+}
+
+export default function CodSettlementManagement({ workspace = 'Partner', compactPartner = false }) {
   const isAdmin = workspace === 'Admin';
+  const compactBalance = compactPartner && !isAdmin;
   const [partnerId, setPartnerId] = useState('');
   const [packages, setPackages] = useState([]);
   const [invoices, setInvoices] = useState([]);
@@ -249,12 +258,12 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
 
   if (!supabase) return null;
 
-  return <section className="card cod-settlement-management" style={{ padding: 18, marginTop: 16, display: 'grid', gap: 16 }} aria-label="COD invoice settlements">
-    <header>
+  return <section className="card cod-settlement-management" style={{ padding: compactBalance ? 0 : 18, marginTop: compactBalance ? 0 : 16, display: 'grid', gap: compactBalance ? 10 : 16 }} aria-label={compactBalance ? 'Use COD balance' : 'COD invoice settlements'}>
+    {!compactBalance && <header>
       <p className="eyebrow">COD ACCOUNTING</p>
       <h2 style={{ margin: '4px 0 5px' }}>{isAdmin ? 'COD cash receipts and invoice settlements' : 'Settle your iGO invoices using COD'}</h2>
       <p className="muted" style={{ margin: 0 }}>Customer COD money remains separate from iGO delivery-fee charges. A partner requests an invoice offset, and iGO confirms it only after physically receiving the cash.</p>
-    </header>
+    </header>}
     {loading && <p className="muted">Loading COD balances…</p>}
     {message && <p role="status" className="notice">{message}</p>}
     {error && <p role="alert" className="notice">{error}</p>}
@@ -263,6 +272,7 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
         <span>Available COD balance</span><strong style={{ color: '#155d43' }}>{mvr(verifiedAvailable)}</strong>
         <small>Verified cash remaining after invoice offsets, completed transfers and pending requests</small>
       </div>
+      <CodBalanceAction compact={compactBalance} label="Balance breakdown">
       <div className="stats-grid">
         <div className="stat-card"><span>COD collected by drivers</span><strong>{mvr(totalCollected)}</strong></div>
         <div className="stat-card"><span>COD received by iGO</span><strong>{mvr(totalVerified)}</strong></div>
@@ -273,8 +283,10 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
         <div className="stat-card"><span>Transferred to bank</span><strong>{mvr(payoutPaid)}</strong></div>
         <div className="stat-card"><span>COD eligible to request</span><strong>{mvr(requestable)}</strong><small>Includes collected cash not yet verified; approval requires verified cash</small></div>
       </div>
+      </CodBalanceAction>
+      <CodBalanceAction compact={compactBalance} label="Transfer to bank">
       <form onSubmit={submitPayout} style={{ display: 'grid', gap: 12 }}>
-        <h3 style={{ margin: 0 }}>Request transfer to bank account</h3>
+        {!compactBalance && <h3 style={{ margin: 0 }}>Request transfer to bank account</h3>}
         <p className="muted" style={{ margin: 0 }}>Request any amount up to your available verified COD balance. iGO will transfer it manually after review.</p>
         <label>Transfer amount (MVR)<input type="number" min="0.01" max={verifiedAvailable} step="0.01" required value={payoutForm.amount} onChange={e=>updatePayout('amount',e.target.value)} /></label>
         <button type="button" className="secondary-btn" disabled={verifiedAvailable<=0} onClick={()=>updatePayout('amount',verifiedAvailable.toFixed(2))}>Use full available balance</button>
@@ -284,8 +296,10 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
         <label>Note (optional)<textarea rows={2} maxLength={500} value={payoutForm.note} onChange={e=>updatePayout('note',e.target.value)} /></label>
         <button className="primary-btn" type="submit" disabled={Boolean(busy)||verifiedAvailable<=0}>{busy==='COD bank payout request'?'Submitting…':'Request bank transfer'}</button>
       </form>
+      </CodBalanceAction>
+      <CodBalanceAction compact={compactBalance} label="Pay an invoice">
       <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
-        <h3 style={{ margin: 0 }}>Request payment of outstanding invoices</h3>
+        {!compactBalance && <h3 style={{ margin: 0 }}>Request payment of outstanding invoices</h3>}
         {unpaid.length ? <>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button type="button" className="secondary-btn" onClick={()=>setSelected(unpaid.map(i=>i.id))}>Select all unpaid invoices</button>
@@ -305,6 +319,7 @@ export default function CodSettlementManagement({ workspace = 'Partner' }) {
           <button className="primary-btn" type="submit" disabled={Boolean(busy)||!selected.length||!(requestable>0)}>{busy==='COD settlement request'?'Submitting…':'Request COD invoice settlement'}</button>
         </> : <p className="muted">There are no outstanding invoices to settle.</p>}
       </form>
+      </CodBalanceAction>
     </>}
     {!loading && isAdmin && <>
       <div className="stats-grid">

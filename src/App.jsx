@@ -3136,10 +3136,10 @@ function MainApp({ desktopAssistantHostRef, mobileAssistantHostRef }) {
           >
             ☰ Menu
           </button>
+          <div className="workspace-assistant-slot mobile-assistant-slot" ref={mobileAssistantHostRef} />
 
           {showMobileNav && (
             <div className="mobile-nav-dropdown" id="mobile-primary-navigation">
-              <div className="workspace-assistant-slot" ref={mobileAssistantHostRef} />
               {navItems.map(([name, icon, displayLabel = name]) => (
                 <button
                   key={name}

@@ -5208,7 +5208,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
                 <div>
                   <span className={p.driver ? 'ops-driver' : 'ops-unassigned'}>
                     {p.driver ||
-                      (active(p) ? 'Needs assignment' : 'Driver not recorded')}
+                      (isOpenDispatchPackage(p) ? 'Needs assignment' : 'Driver not recorded')}
                   </span>
                   {!staffMode && p.companionDriverId && <span>With {companionName || 'another rider'}</span>}
                   <span className={`status status-${statusClass(p.status)}`}>

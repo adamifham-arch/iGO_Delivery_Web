@@ -9518,8 +9518,53 @@ article.driver-rate-card input[type="number"] {
   min-height: 44px;
   font-weight: 700;
 }
-.mobile-nav-dropdown .workspace-assistant-slot .igo-ai-workspace-button {
-  width: 100%;
+/* Highlight the assistant without placing a floating button over page content. */
+.workspace-assistant-slot .igo-ai-workspace-button,
+.app[data-theme="night"] .main .mobile-assistant-slot.workspace-assistant-slot button.igo-ai-workspace-button {
+  background: #facc15 !important;
+  border: 1px solid #facc15 !important;
+  color: #17191c !important;
+}
+.workspace-assistant-slot .igo-ai-workspace-button:hover,
+.app[data-theme="night"] .main .mobile-assistant-slot.workspace-assistant-slot button.igo-ai-workspace-button:hover {
+  background: #fde047 !important;
+}
+.workspace-assistant-slot .igo-ai-workspace-button:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+.sidebar .workspace-assistant-slot .igo-ai-workspace-button { width: 100%; }
+.mobile-assistant-slot { display: none; }
+@media (max-width: 768px) {
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) {
+    grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto);
+    column-gap: clamp(4px, 1.4vw, 10px);
+  }
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) > .dashboard-logo {
+    grid-column: 1;
+    position: static;
+    transform: none;
+  }
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) > .mobile-nav-toggle { grid-column: 2; }
+  header.topbar > .mobile-assistant-slot:not(:empty) {
+    display: flex;
+    grid-column: 3;
+    justify-self: center;
+    max-width: 100%;
+  }
+  .mobile-assistant-slot .igo-ai-workspace-button {
+    padding: 0 clamp(6px, 2vw, 14px);
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) > .workspace-theme-toggle { grid-column: 4; }
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) > .notification-center { grid-column: 5; }
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) > .profile-menu-container { grid-column: 6; }
+}
+@media (max-width: 360px) {
+  header.topbar:has(> .mobile-assistant-slot:not(:empty)) > .mobile-nav-toggle { padding-inline: 6px; }
 }
 .igo-ai-container.igo-ai-workspace-container .igo-ai-panel {
   bottom: 0;

@@ -715,7 +715,7 @@ function IgoFooter({ workspace = false, onSignIn }) {
 
 const DISPATCH_QUEUE_PAGE = 'Dispatch & delivery queue';
 
-function MainApp() {
+function MainApp({ desktopAssistantHostRef, mobileAssistantHostRef }) {
   const [partnerCodTab, setPartnerCodTab] = useState('summary');
   const [dispatchFilter, setDispatchFilter] = useState('All');
   const openDispatchQueue = (status = 'All') => {
@@ -873,7 +873,6 @@ function MainApp() {
   const [invitePasswordSetupRequired, setInvitePasswordSetupRequired] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [showGoToTop, setShowGoToTop] = useState(false);
   useEffect(() => {
     let active = true;
     if (!supabaseConfigured) {
@@ -939,12 +938,6 @@ function MainApp() {
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [showMobileNav, showProfileMenu]);
-  useEffect(() => {
-    const handleScroll = () => setShowGoToTop(window.scrollY > 120);
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
   const [pendingWithdrawalCount, setPendingWithdrawalCount] = useState(() =>
     readDriverWithdrawalRequests().filter((request) => request.status === 'pending').length
   );
@@ -3025,48 +3018,25 @@ function MainApp() {
     );
   }
 
+  const scrollToWorkspaceTop = () => {
+    document.querySelector('.app > .main')?.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelector('.app > .main > .content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const workspaceNavigationActions = (
-    <>
+    <div className="workspace-page-actions">
       {navigation.history.length > 0 && (
-        <button
-          type="button"
-          className="floating-back"
-          onClick={goBack}
-          aria-label={`Go back to ${
-            navigation.history[navigation.history.length - 1].page
-          }`}
-        >
+        <button type="button" className="secondary-btn" onClick={goBack}
+          aria-label={`Go back to ${navigation.history[navigation.history.length - 1].page}`}>
           <span aria-hidden="true">←</span> Back
         </button>
       )}
-      {showGoToTop && workspace !== 'Finance' && (
-        <button
-          type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="Go to top"
-          className="igo-back-to-top"
-          title="Go to top"
-          style={{
-            position: 'fixed',
-            right: 20,
-            bottom: 20,
-            zIndex: 1000,
-            width: 48,
-            height: 48,
-            border: 0,
-            borderRadius: '50%',
-            background: '#174f39',
-            color: '#fff',
-            fontSize: 24,
-            lineHeight: 1,
-            cursor: 'pointer',
-            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.22)',
-          }}
-        >
-          ↑
+      {workspace !== 'Finance' && (
+        <button type="button" className="secondary-btn workspace-go-to-top" onClick={scrollToWorkspaceTop}>
+          <span aria-hidden="true">↑</span> Go to top
         </button>
       )}
-    </>
+    </div>
   );
 
   return (
@@ -3094,6 +3064,7 @@ function MainApp() {
         </div>
 
         <p className="nav-label">MY WORKSPACE</p>
+        <div className="workspace-assistant-slot" ref={desktopAssistantHostRef} />
 
         {navItems.map(([name, icon, label = name]) => (
           <button
@@ -3168,6 +3139,7 @@ function MainApp() {
 
           {showMobileNav && (
             <div className="mobile-nav-dropdown" id="mobile-primary-navigation">
+              <div className="workspace-assistant-slot" ref={mobileAssistantHostRef} />
               {navItems.map(([name, icon, displayLabel = name]) => (
                 <button
                   key={name}
@@ -4282,13 +4254,10 @@ function MainApp() {
             </>
           )}
 
-          {page === 'Packages' && (
-            <div className="workspace-bottom-actions">{workspaceNavigationActions}</div>
-          )}
+          {workspaceNavigationActions}
           <IgoFooter workspace />
         </section>
       </main>
-      {page !== 'Packages' && workspaceNavigationActions}
     </div>
   );
 }
@@ -9798,10 +9767,10 @@ function PublicPackageTracking({ token }) {
   </main>;
 }
 
-function App() {
+function App({ desktopAssistantHostRef, mobileAssistantHostRef }) {
   const trackingToken = new URLSearchParams(window.location.search).get('track');
   if (trackingToken) return <PublicPackageTracking token={trackingToken} />;
-  return <MainApp />;
+  return <MainApp desktopAssistantHostRef={desktopAssistantHostRef} mobileAssistantHostRef={mobileAssistantHostRef} />;
 }
 
 export default App;

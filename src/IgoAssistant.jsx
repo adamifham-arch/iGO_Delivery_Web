@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { supabase } from './supabase';
 import { createPackages, getCurrentPartnerId, loadAiAssistantVisibility, loadPartnerDeliveryPricing } from './igoDatabase';
 import './IgoAssistant.css';
@@ -31,8 +30,7 @@ function currentWorkspace() {
   }
 }
 
-export default function IgoAssistant({ desktopHost, mobileHost }) {
-  const inWorkspace = Boolean(desktopHost);
+export default function IgoAssistant({ workspaceRoot }) {
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
   const [workspace, setWorkspace] = useState('Public');
@@ -46,6 +44,7 @@ export default function IgoAssistant({ desktopHost, mobileHost }) {
   const [error, setError] = useState('');
   const [lastCreated, setLastCreated] = useState([]);
   const bottomRef = useRef(null);
+  const launcherRef = useRef(null);
   const submitted = useRef(false);
   const sendMessageRef = useRef(null);
   const scopeRef = useRef('Public');
@@ -156,6 +155,56 @@ export default function IgoAssistant({ desktopHost, mobileHost }) {
   useEffect(() => {
     if (open) bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [messages, pendingPackages, busy, open, error]);
+
+  // Keep the launcher at bottom right unless a visible page control is in its way.
+  useEffect(() => {
+    const launcher = launcherRef.current;
+    const main = workspaceRoot?.querySelector('.main');
+    if (!visible || open || !launcher || !main) return undefined;
+    let frame = 0;
+    let lift = 0;
+    const gap = 6;
+    const controls = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]';
+    const update = () => {
+      frame = 0;
+      const rect = launcher.getBoundingClientRect();
+      const preferredTop = rect.top + lift;
+      const boxes = Array.from(main.querySelectorAll(controls), el => el.getBoundingClientRect())
+        .filter(r => r.width && r.height && r.bottom > 0 && r.top < rect.bottom + lift
+          && r.right + gap > rect.left && r.left - gap < rect.right)
+        .sort((a, b) => b.top - a.top);
+      let top = preferredTop;
+      for (const r of boxes) {
+        if (r.bottom + gap > top && r.top - gap < top + rect.height) top = r.top - gap - rect.height;
+      }
+      const headerBottom = main.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
+      const hasRoom = top >= Math.max(gap, headerBottom + gap);
+      const next = hasRoom ? preferredTop - top : 0;
+      launcher.toggleAttribute('data-igo-ai-no-clearance', !hasRoom);
+      if (next !== lift) {
+        lift = next;
+        launcher.style.setProperty('--igo-ai-lift', lift + 'px');
+      }
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const changes = new MutationObserver(schedule);
+    changes.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+    const sizes = new ResizeObserver(schedule);
+    sizes.observe(main);
+    sizes.observe(launcher);
+    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+      sizes.disconnect();
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      launcher.style.removeProperty('--igo-ai-lift');
+      launcher.removeAttribute('data-igo-ai-no-clearance');
+    };
+  }, [workspaceRoot, visible, open]);
 
   async function sendMessage(text = draft) {
     const message = String(text || '').trim();
@@ -300,19 +349,8 @@ export default function IgoAssistant({ desktopHost, mobileHost }) {
 
   if (!visible) return null;
 
-
-  const workspaceLauncher = (className) => (
-    <button className={className + ' igo-ai-workspace-button'} type="button"
-      aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      <span aria-hidden="true">✦</span> Ask iGO
-    </button>
-  );
   return (
-    <>
-      {desktopHost && createPortal(workspaceLauncher('nav-item'), desktopHost)}
-      {mobileHost && createPortal(workspaceLauncher(''), mobileHost)}
-      {(!inWorkspace || open) && (
-    <div className={'igo-ai-container' + (inWorkspace ? ' igo-ai-workspace-container' : '')}>
+    <div className={'igo-ai-container' + (workspaceRoot ? ' igo-ai-workspace-container' : '')}>
       {open && (
         <section className="igo-ai-panel" role="dialog" aria-modal="false" aria-label="iGO AI Assistant">
           <header className="igo-ai-header">
@@ -376,11 +414,9 @@ export default function IgoAssistant({ desktopHost, mobileHost }) {
           <p className="igo-ai-footnote">AI can make mistakes. Verify package details and rates before confirming.</p>
         </section>
       )}
-      {!inWorkspace && <button className="igo-ai-launcher" aria-label={open ? 'Close iGO AI Assistant' : 'Open iGO AI Assistant'} type="button" onClick={() => setOpen(v => !v)}>
+      <button ref={launcherRef} className="igo-ai-launcher" aria-label={open ? 'Close iGO AI Assistant' : 'Open iGO AI Assistant'} type="button" onClick={() => setOpen(v => !v)}>
         <span aria-hidden="true">{open ? '×' : '✦'}</span><span>{open ? 'Close' : 'Ask iGO'}</span>
-      </button>}
+      </button>
     </div>
-      )}
-    </>
   );
 }

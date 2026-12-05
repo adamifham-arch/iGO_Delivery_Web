@@ -5,11 +5,10 @@ import App from './App.jsx'
 import IgoAssistant from './IgoAssistant.jsx'
 
 function IgoRoot() {
-  const [desktopHost, setDesktopHost] = useState(null)
-  const [mobileHost, setMobileHost] = useState(null)
+  const [workspaceRoot, setWorkspaceRoot] = useState(null)
   return <>
-    <App desktopAssistantHostRef={setDesktopHost} mobileAssistantHostRef={setMobileHost} />
-    <IgoAssistant desktopHost={desktopHost} mobileHost={mobileHost} />
+    <App workspaceRootRef={setWorkspaceRoot} />
+    <IgoAssistant workspaceRoot={workspaceRoot} />
   </>
 }
 

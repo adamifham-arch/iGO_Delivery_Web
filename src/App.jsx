@@ -4267,7 +4267,6 @@ function RiderCashHandover({actorId,packages}) {
 const PARTNER_COD_TABS = [
   ['summary', 'Summary'],
   ['orders', 'COD Orders'],
-  ['drivers', 'By Driver'],
   ['balance', 'Use COD Balance'],
 ];
 
@@ -4289,7 +4288,7 @@ function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
   return (
     <>
       <div role="tablist" aria-label="COD Collections sections"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, marginBottom: 12 }}>
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4, marginBottom: 12 }}>
         {PARTNER_COD_TABS.map(([key, label], index) => (
           <button key={key} type="button" role="tab" id={tabId(key)}
             aria-selected={tab === key} aria-controls={panelId(key)} tabIndex={tab === key ? 0 : -1}
@@ -4305,23 +4304,27 @@ function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
           {key === 'balance' ? (canUseBalance
             ? <CodSettlementManagement workspace="Partner" compactPartner />
             : <p className="muted">Sign in to request a transfer or apply COD to an invoice.</p>)
-            : (tab === key && <CodCollectionsDashboard packages={packages} workspace="Partner" showIntro={false} view={key} />)}
+            : (tab === key && <CodCollectionsDashboard packages={packages} workspace="Partner" showIntro={false} view={key} onOpenBalance={key === 'summary' ? () => onTabChange('balance') : undefined} />)}
         </div>
       ))}
     </>
   );
 }
 
-function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen, showIntro = true, view = 'all' }) {
+function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen, showIntro = true, view = 'all', onOpenBalance }) {
   const [orderQuery, setOrderQuery] = useState('');
   const summaryVisible = view === 'all' || view === 'summary';
   const ordersVisible = view === 'all' || view === 'orders';
-  const driversVisible = view === 'all' || view === 'drivers';
+  const isPartner = workspace === 'Partner';
+  const driversVisible = !isPartner && view === 'all';
   const moneyCod = (value) => 'MVR ' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const orders = packages.filter((p) => p.codAmount != null && Number(p.codAmount) > 0);
+  const paymentStatus = (p) => p.codCollectedAt && p.codCollectedAmount != null ? 'Customer paid'
+    : ['Delivered', 'Cancelled', 'Failed Delivery', 'Returned to Godown'].includes(p.status) ? 'Not collected'
+    : 'Awaiting customer payment';
   const searchTerm = orderQuery.trim().toLowerCase();
   const shownOrders = view === 'orders' && searchTerm
-    ? orders.filter((p) => [p.id, p.trackingReference, p.customer, p.driver, p.status, p.codCollectedAt ? 'Cash collected' : 'Not collected']
+    ? orders.filter((p) => [p.id, p.trackingReference, p.customer, p.status, paymentStatus(p)]
       .some((field) => String(field ?? '').toLowerCase().includes(searchTerm)))
     : orders;
   const collected = orders.filter((p) => p.codCollectedAt && p.codCollectedAmount != null);
@@ -4340,14 +4343,16 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ display: 'grid', gap: 3 }}>
             <span className="muted" style={{ fontWeight: 700, fontSize: 11, letterSpacing: '0.08em' }}>CASH ON DELIVERY</span>
-            <strong style={{ fontSize: 23, lineHeight: 1.15 }}>{moneyCod(collectedTotal)} <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>collected</span></strong>
+            <strong style={{ fontSize: 23, lineHeight: 1.15 }}>{moneyCod(collectedTotal)} <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{isPartner ? 'collected by iGO' : 'collected'}</span></strong>
           </div>
           {onOpen && <button className="secondary-btn" type="button" onClick={onOpen} style={{ padding: '8px 12px', fontSize: 13 }}>Details</button>}
         </div>
         <div className="muted" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12 }}>
-          <span>To collect: <strong>{moneyCod(pendingTotal)}</strong></span>
-          <span>Awaiting cash handover: <strong>{moneyCod(awaitingHandover)}</strong></span>
-          <span>Received by iGO: <strong>{moneyCod(receivedTotal)}</strong></span>
+          <span>{isPartner ? 'Awaiting customer payment' : 'To collect'}: <strong>{moneyCod(pendingTotal)}</strong></span>
+          {!isPartner && <>
+            <span>Awaiting cash handover: <strong>{moneyCod(awaitingHandover)}</strong></span>
+            <span>Received by iGO: <strong>{moneyCod(receivedTotal)}</strong></span>
+          </>}
           <span>{orders.length} COD {orders.length === 1 ? 'order' : 'orders'}</span>
         </div>
       </section>
@@ -4383,15 +4388,20 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
       </div>}
       {summaryVisible && <>
       <div className="stats-grid" style={{ marginBottom: view === 'summary' ? 8 : 12, gap: view === 'summary' ? 8 : undefined }}>
-        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Total cash collected</span><strong>{moneyCod(collectedTotal)}</strong><small>{collected.length} confirmed COD deliveries</small></div>
-        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Awaiting collection</span><strong>{moneyCod(pendingTotal)}</strong><small>{waiting.length} active COD deliveries</small></div>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">{isPartner ? 'Collected by iGO' : 'Total cash collected'}</span><strong>{moneyCod(collectedTotal)}</strong><small>{collected.length} confirmed COD deliveries</small></div>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">{isPartner ? 'Awaiting customer payment' : 'Awaiting collection'}</span><strong>{moneyCod(pendingTotal)}</strong><small>{waiting.length} active COD deliveries</small></div>
         <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">COD orders registered</span><strong>{orders.length}</strong><small>Only orders marked COD are counted</small></div>
-        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Awaiting physical cash handover</span><strong>{moneyCod(awaitingHandover)}</strong></div>
-        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Cash received by iGO</span><strong>{moneyCod(receivedTotal)}</strong></div>
+        {!isPartner && <>
+          <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Awaiting physical cash handover</span><strong>{moneyCod(awaitingHandover)}</strong></div>
+          <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Cash received by iGO</span><strong>{moneyCod(receivedTotal)}</strong></div>
+        </>}
       </div>
       <small className="muted">{view === 'summary'
-        ? 'Collected cash is not necessarily received by iGO or paid out yet.'
+        ? 'Collected payments may still be processing. Check your available balance before requesting a transfer or invoice deduction.'
         : 'Cash is recorded when the driver confirms collection and delivery. These figures do not establish that cash has been remitted to iGO or paid to partners.'}</small>
+      {onOpenBalance && <div style={{ marginTop: 8 }}>
+        <button type="button" className="secondary-btn" onClick={onOpenBalance}>Check available balance</button>
+      </div>}
       </>}
       {(driversVisible || ordersVisible) && (
         <div style={{ marginTop: view === 'all' ? 16 : 0, display: 'grid', gap: 12 }}>
@@ -4425,12 +4435,12 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
               <div style={{ display: 'grid', gap: 9 }}>
                 {shownOrders.map((p) => <article key={p.dbId || p.id} style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: 9, display: 'flex', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
                   <div><strong>{p.id} · {p.customer || 'Customer'}</strong>
-                    <div className="muted">{workspace === 'Admin' ? (p.partnerName || 'Partner') + ' · ' : ''}{p.driver || 'Driver unassigned'} · {p.status}</div>
-                    {p.codCollectedAt && <small className="muted">Cash recorded {new Date(p.codCollectedAt).toLocaleString()}</small>}
+                    <div className="muted">{workspace === 'Admin' ? (p.partnerName || 'Partner') + ' · ' : ''}{!isPartner && (p.driver || 'Driver unassigned') + ' · '}{p.status}</div>
+                    {p.codCollectedAt && <small className="muted">{isPartner ? 'Payment recorded' : 'Cash recorded'} {new Date(p.codCollectedAt).toLocaleString()}</small>}
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <strong>{moneyCod(p.codCollectedAt ? p.codCollectedAmount : p.codAmount)}</strong>
-                    <div style={{ fontSize: 12 }}>{p.codCollectedAt ? 'Cash collected' : 'Not collected'}</div>
+                    <div style={{ fontSize: 12 }}>{isPartner ? paymentStatus(p) : p.codCollectedAt ? 'Cash collected' : 'Not collected'}</div>
                   </div>
                 </article>)}
               </div>

@@ -717,6 +717,7 @@ function MainApp() {
   // Reset after the destination has rendered, including on mobile WebViews.
   useEffect(() => {
     const isPageDestination = workspace === 'Finance' ||
+      (workspace === 'Partner' && page === 'COD Collections') ||
       (workspace === 'Admin' && ['Admin Operations', DISPATCH_QUEUE_PAGE].includes(page));
     if (!isPageDestination || notificationScrollRequest?.targetId) return undefined;
     const frame = window.requestAnimationFrame(() => {

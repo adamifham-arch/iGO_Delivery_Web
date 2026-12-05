@@ -171,6 +171,33 @@ export async function createPackages(entries, partnerId) {
   return (data || []).map(packageFromDb);
 }
 
+export async function cancelPendingPartnerPackage(id) {
+  const client = requireClient();
+  const partnerId = await getCurrentPartnerId();
+  // The package update guard also verifies this for partner accounts. Check
+  // linked Admin views here too, without querying invoices for other packages.
+  const invoice = await client.from('invoice_items').select('package_id').eq('package_id', id).limit(1).maybeSingle();
+  if (invoice.error) throw invoice.error;
+  if (invoice.data) throw new Error('This package has already been invoiced. Contact iGO to cancel it.');
+
+  const { data, error } = await client
+    .from('packages')
+    .update({ status: 'cancelled' })
+    .eq('id', id)
+    .eq('partner_id', partnerId)
+    .eq('status', 'awaiting_collection')
+    .is('assigned_driver_id', null)
+    .is('companion_driver_id', null)
+    .is('picked_up_at', null)
+    .is('delivered_at', null)
+    .is('cod_collected_at', null)
+    .select('*,partners(name,phone,address,logo_data_url),assignedDriver:drivers!packages_assigned_driver_id_fkey(name,phone)')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This package can no longer be cancelled here. Refresh Packages or contact iGO.');
+  return packageFromDb(data);
+}
+
 export async function updatePackage(id, changes) {
   const client = requireClient();
   const { data, error } = await client

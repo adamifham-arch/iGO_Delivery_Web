@@ -9462,7 +9462,7 @@ article.driver-rate-card input[type="number"] {
   margin-bottom: 5px;
   text-decoration: none;
 }
-.igo-footer-logo img { object-fit: contain; }
+.igo-footer-logo img { box-sizing: border-box; padding: 3px; object-fit: contain; border-radius: 9px; background: #ffdf31; }
 .igo-site-footer .igo-footer-logo span { font-size: 1.12rem; }
 .igo-site-footer p { margin: 3px 0; overflow-wrap: anywhere; }
 .igo-site-footer .igo-footer-copyright {

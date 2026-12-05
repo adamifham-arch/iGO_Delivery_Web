@@ -20,6 +20,7 @@ import { StaffOperations } from './StaffOperations';
 import { DayEndReport } from './DayEndReport';
 import {
   createPackages,
+  cancelPendingPartnerPackage,
   getDriverIdByName,
   getCurrentDriverId,
   getCurrentPartnerId,
@@ -1767,6 +1768,15 @@ function MainApp() {
     setNotice('Demo status updated in this preview.');
     return true;
   };
+
+  const cancelPartnerPackage = async (p) => {
+    const updated = await cancelPendingPartnerPackage(p.dbId);
+    setPackages((list) => list.map((item) => item.dbId === updated.dbId ? updated : item));
+    setNotice(updated.id + ' cancelled.');
+  };
+  const canCancelPartnerPackages = workspace === 'Partner' &&
+    (databaseProfile?.role === 'partner' ||
+      (databaseProfile?.role === 'admin' && linkedPartnerProfile?.approval_status === 'approved'));
 
   function handleNotificationNavigate(item) {
     if (!notificationVisible(item, workspace === 'Finance' ? databaseProfile?.role === 'admin' ? 'Admin' : 'Staff' : workspace)) return;
@@ -3527,7 +3537,7 @@ function MainApp() {
                   View packages
                 </button>
               </div>
-              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} />
+              <PackageTable packages={newestPackages.slice(0, 5)} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} onCancelPackage={canCancelPartnerPackages ? cancelPartnerPackage : undefined} />
             </>
           )}
 
@@ -4048,7 +4058,7 @@ function MainApp() {
                 </select>
                 <span aria-live="polite">{filtered.length} package(s)</span>
               </div>
-              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} />
+              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} onCancelPackage={canCancelPartnerPackages ? cancelPartnerPackage : undefined} />
             </>
           )}
 
@@ -5612,13 +5622,15 @@ function TrackingLinkActions({ token, phone }) {
   </div>;
 }
 
-function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds = [], onEditPackage, partnerPricing = null }) {
+function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds = [], onEditPackage, onCancelPackage, partnerPricing = null }) {
   const [page, setPage] = useState(1);
   const [now, setNow] = useState(Date.now());
   const [editingId, setEditingId] = useState('');
   const [editDraft, setEditDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState('');
+  const [cancellingId, setCancellingId] = useState('');
+  const [cancelError, setCancelError] = useState(null);
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -5633,6 +5645,27 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
     return Boolean(onEditPackage && p.dbId && p.status === 'Pending' && !p.assignedDriverId
       && !invoicedPackageIds.includes(String(p.id)) && Number.isFinite(created)
       && now >= created && now - created <= 24 * 60 * 60 * 1000);
+  };
+  const canCancel = (p) => Boolean(onCancelPackage && p.dbId && p.status === 'Pending' &&
+    !p.assignedDriverId && !p.companionDriverId && !p.driver &&
+    !p.pickedUpAt && !p.deliveredAt && !p.codCollectedAt &&
+    !invoicedPackageIds.includes(String(p.id)));
+  const cancelPackage = async (p) => {
+    if (cancellingId || saving || !canCancel(p) ||
+      !window.confirm('Cancel package ' + p.id + '? This will stop the delivery.')) return;
+    setCancellingId(p.dbId);
+    setCancelError(null);
+    try {
+      await onCancelPackage(p);
+      if (editingId === String(p.dbId)) {
+        setEditingId('');
+        setEditDraft(null);
+      }
+    } catch (error) {
+      setCancelError({ id: p.dbId, message: error.message || 'Could not cancel this package. Please try again.' });
+    } finally {
+      setCancellingId('');
+    }
   };
   const beginEdit = p => {
     setEditingId(String(p.dbId));
@@ -5748,6 +5781,11 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
                 <small>You can edit for 24 hours after registration while the package is pending, unassigned, and not invoiced.</small>
               </div>
             ))}
+            {canCancel(p) && <div className="partner-package-edit-actions" style={{ marginTop: 10 }}>
+              <button type="button" className="secondary-btn" disabled={Boolean(cancellingId) || saving}
+                onClick={() => void cancelPackage(p)}>{cancellingId === p.dbId ? 'Cancelling…' : 'Cancel package'}</button>
+            </div>}
+            {cancelError?.id === p.dbId && <p className="notice" role="alert">{cancelError.message}</p>}
           </div>
         </details>
         {canEdit(p) && editingId !== String(p.dbId) && <button type="button" className="partner-package-edit-card-action secondary-btn" onClick={() => { const card = document.getElementById('partner-package-' + p.dbId); if (card) card.open = true; beginEdit(p); }}>Edit</button>}
@@ -5763,14 +5801,14 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
   );
 }
 
-function PackageTable({ packages, partnerView = false, showCod = !partnerView, invoicedPackageIds = [], onEditPackage, partnerPricing = null }) {
+function PackageTable({ packages, partnerView = false, showCod = !partnerView, invoicedPackageIds = [], onEditPackage, onCancelPackage, partnerPricing = null }) {
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   useEffect(() => setPage(1), [packages]);
-  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} invoicedPackageIds={invoicedPackageIds} onEditPackage={onEditPackage} partnerPricing={partnerPricing} />;
+  if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} invoicedPackageIds={invoicedPackageIds} onEditPackage={onEditPackage} onCancelPackage={onCancelPackage} partnerPricing={partnerPricing} />;
   return (
     <div className="table-wrap">
       <table className="package-desktop-table">

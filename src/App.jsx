@@ -2688,7 +2688,7 @@ function MainApp() {
         (statusFilter === 'Active'
           ? !['Delivered', 'Cancelled'].includes(p.status)
           : p.status === statusFilter)) &&
-      (partnerFilter === 'All' || partnerKey === partnerFilter) &&
+      (workspace !== 'Admin' || partnerFilter === 'All' || partnerKey === partnerFilter) &&
       (driverFilter === 'All' ||
         (driverFilter === '__unassigned__' ? !driverName : driverName === driverFilter)) &&
       (areaFilter === 'All' || p.area === areaFilter) &&
@@ -4005,20 +4005,24 @@ function MainApp() {
                     </option>
                   ))}
                 </select>
-                <label htmlFor="package-partner-filter">Partner</label>
-                <select
-                  id="package-partner-filter"
-                  value={partnerFilter}
-                  onChange={(event) => setPartnerFilter(event.target.value)}
-                >
-                  <option value="All">All partners</option>
-                  {[...new Map(packages.map((p) => [
-                    String(p.partnerId || p.partnerName || p.partner || 'Unknown partner'),
-                    p.partnerName || p.partner || 'Unknown partner',
-                  ])).entries()].map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
+                {workspace === 'Admin' && (
+                  <>
+                    <label htmlFor="package-partner-filter">Partner</label>
+                    <select
+                      id="package-partner-filter"
+                      value={partnerFilter}
+                      onChange={(event) => setPartnerFilter(event.target.value)}
+                    >
+                      <option value="All">All partners</option>
+                      {[...new Map(packages.map((p) => [
+                        String(p.partnerId || p.partnerName || p.partner || 'Unknown partner'),
+                        p.partnerName || p.partner || 'Unknown partner',
+                      ])).entries()].map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
                 <label htmlFor="package-driver-filter">Driver</label>
                 <select
                   id="package-driver-filter"

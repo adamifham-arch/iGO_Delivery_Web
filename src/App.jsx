@@ -646,7 +646,14 @@ async function preparePartnerProfileImage(file, maxBytes = 256 * 1024) {
   }
 }
 
+const DISPATCH_QUEUE_PAGE = 'Dispatch & delivery queue';
+
 function MainApp() {
+  const [dispatchFilter, setDispatchFilter] = useState('All');
+  const openDispatchQueue = (status = 'All') => {
+    setDispatchFilter(status);
+    setPage(DISPATCH_QUEUE_PAGE);
+  };
   const customerNameInputRef = useRef(null);
   const customerPhoneInputRef = useRef(null);
   const customerMessageInputRef = useRef(null);
@@ -705,10 +712,12 @@ function MainApp() {
   useEffect(() => {
     workspaceRef.current = workspace;
   }, [workspace]);
-  // Finance shortcuts are full page destinations, not in-page scroll links.
+  // These workspace pages are full destinations, not in-page scroll links.
   // Reset after the destination has rendered, including on mobile WebViews.
   useEffect(() => {
-    if (workspace !== 'Finance' || notificationScrollRequest?.targetId) return undefined;
+    const isPageDestination = workspace === 'Finance' ||
+      (workspace === 'Admin' && ['Admin Operations', DISPATCH_QUEUE_PAGE].includes(page));
+    if (!isPageDestination || notificationScrollRequest?.targetId) return undefined;
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo(0, 0);
       if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
@@ -1768,7 +1777,7 @@ function MainApp() {
       item.related_section,
       item.target_section,
     ].find((value) => typeof value === 'string' && value.trim());
-    const pages = ['Admin Operations', 'Add Package', 'User Management', 'Approvals', 'Packages', 'Register Package', 'Finance Management', 'Invoices & Payments', 'COD Collections', 'Overview', 'Website controls', 'Profile', 'About', 'Driver Overview', 'My Deliveries', 'Staff Operations', 'Ledger Accounts'];
+    const pages = ['Admin Operations', DISPATCH_QUEUE_PAGE, 'Add Package', 'User Management', 'Approvals', 'Packages', 'Register Package', 'Finance Management', 'Invoices & Payments', 'COD Collections', 'Overview', 'Website controls', 'Profile', 'About', 'Driver Overview', 'My Deliveries', 'Staff Operations', 'Ledger Accounts'];
     let destination = pages.find((page) => page.toLowerCase() === String(explicitPage || '').trim().toLowerCase());
     const notificationText = [item.type, item.category, item.entity_type, item.related_type, item.title, item.message]
       .filter(Boolean).join(' ');
@@ -1857,8 +1866,10 @@ function MainApp() {
 
     if (!destination && workspace === 'Staff' && /(payment|withdrawal|expense|finance|approval)/.test(details)) { destination = 'Staff Operations'; targetId = targetId || 'staff-payment-status'; targetWorkspace = 'Staff'; }
     destination = destination || (workspace === 'Admin' ? 'Admin Operations' : workspace === 'Driver' ? 'Driver Overview' : workspace === 'Staff' ? 'Staff Operations' : 'Overview');
+    if (destination === 'Admin Operations' && targetId === 'dispatch-queue-heading') destination = DISPATCH_QUEUE_PAGE;
     if (!targetId) {
-      targetId = destination === 'Packages' ? 'package-list'
+      targetId = destination === DISPATCH_QUEUE_PAGE ? 'dispatch-queue-heading'
+        : destination === 'Packages' ? 'package-list'
         : destination === 'Driver Overview' || destination === 'My Deliveries' ? 'driver-new-jobs'
         : destination === 'Approvals' ? 'pending-account-approvals'
         : destination === 'User Management' ? 'user-management'
@@ -1868,7 +1879,7 @@ function MainApp() {
         : '';
     }
     if (!targetWorkspace) {
-      if (['Admin Operations', 'Add Package', 'User Management', 'Approvals', 'Finance Management'].includes(destination)) targetWorkspace = 'Admin';
+      if (['Admin Operations', DISPATCH_QUEUE_PAGE, 'Add Package', 'User Management', 'Approvals', 'Finance Management'].includes(destination)) targetWorkspace = 'Admin';
       else if (destination === 'Driver Overview' || destination === 'My Deliveries' || destination === 'About') targetWorkspace = 'Driver';
       else if (destination === 'Invoices & Payments' || destination === 'Register Package') targetWorkspace = 'Partner';
       else if (destination === 'Staff Operations') targetWorkspace = 'Staff';
@@ -1888,7 +1899,8 @@ function MainApp() {
         await switchWorkspace(targetWorkspace);
       }
       if (destination === 'Packages' && packageReference) setSearch(String(packageReference));
-      setPage(destination);
+      if (destination === DISPATCH_QUEUE_PAGE) openDispatchQueue();
+      else setPage(destination);
       if (targetId) setNotificationScrollRequest({ targetId, requestId: Date.now() + Math.random() });
     };
     void navigate();
@@ -2724,6 +2736,7 @@ function MainApp() {
       : workspace === 'Admin'
       ? [
           ['Admin Operations', '⌂'],
+          [DISPATCH_QUEUE_PAGE, '▣'],
           ['Add Package', '+'],
           ['Packages', '▤'],
           ...(financeAllowed ? [['Open Finance Workspace','♙','Finance Workspace']] : [['Finance Management','♙']]),
@@ -3007,7 +3020,8 @@ function MainApp() {
             className={`nav-item ${page === name ? 'selected' : ''}`}
             onClick={() => {
               if(name === 'Open Finance Workspace'){void switchWorkspace('Finance');return;}
-              setPage(name);
+              if (name === DISPATCH_QUEUE_PAGE) openDispatchQueue();
+              else setPage(name);
               if (name === 'Packages') {
                 setStatusFilter('All');
                 setSearch('');
@@ -3078,7 +3092,8 @@ function MainApp() {
                   key={name}
                   onClick={() => {
                     if(name === 'Open Finance Workspace'){void switchWorkspace('Finance');return;}
-                    setPage(name);
+                    if (name === DISPATCH_QUEUE_PAGE) openDispatchQueue();
+                    else setPage(name);
                     if (name === 'Packages') {
                       setStatusFilter('All');
                       setSearch('');
@@ -3383,14 +3398,19 @@ function MainApp() {
 
           {page === 'Admin Operations' && workspace === 'Admin' && (
             <>
-              <AdminOperations
-                packages={newestPackages}
-                liveMode={Boolean(databaseProfile)}
-                onUpdate={updatePackageRecord}
-              />
+              <DispatchStatusCards packages={newestPackages} onSelect={openDispatchQueue} scrollTarget={null} />
               {databaseProfile?.role === 'admin' && <AdminDailyOverview key={databaseUser?.id} onNavigate={setPage} />}
               <CodCollectionsDashboard packages={newestPackages} workspace="Admin" compact onOpen={() => setPage('COD Collections')} />
             </>
+          )}
+          {page === DISPATCH_QUEUE_PAGE && workspace === 'Admin' && (
+            <AdminOperations
+              packages={newestPackages}
+              liveMode={Boolean(databaseProfile)}
+              onUpdate={updatePackageRecord}
+              statusFilter={dispatchFilter}
+              onStatusFilterChange={setDispatchFilter}
+            />
           )}
           {page === 'COD Collections' && (workspace === 'Admin' || (workspace === 'Partner' && partnerHasCodAccess)) && (
             <>
@@ -4956,7 +4976,43 @@ function AdminCustomerPackageCreator({ onCreated }) {
   );
 }
 
-function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staffMode = false }) {
+const isOpenDispatchPackage = (p) => !['Delivered', 'Cancelled'].includes(p.status);
+const matchesDispatchStatus = (p, value) => {
+  switch (value) {
+    case 'All': return true;
+    case 'Active': return ['Picked Up', 'Out for Delivery'].includes(p.status);
+    case 'Pending Pickup': return p.status === 'Pending' && Boolean(p.driver?.trim());
+    case 'Unassigned': return isOpenDispatchPackage(p) && !p.driver?.trim();
+    case 'Boat': return isOpenDispatchPackage(p) && p.area === 'Boat';
+    default: return p.status === value;
+  }
+};
+
+function DispatchStatusCards({ packages, onSelect, scrollTarget }) {
+  return (
+    <div className="stats-grid overview-summary">
+      {[
+        ['Needs assignment', 'Unassigned', 'Waiting for a driver'],
+        ['Pending pickup', 'Pending Pickup', 'Assigned and awaiting collection'],
+        ['Ongoing deliveries', 'Active', 'Picked up or on the way'],
+        ['Delivered', 'Delivered', 'Delivered'],
+        ['Failed deliveries', 'Failed Delivery', 'Needs review'],
+        ['Total packages', 'All', 'All packages'],
+      ].map(([label, value, detail]) => (
+        <Stat
+          key={value}
+          label={label}
+          value={packages.filter((p) => matchesDispatchStatus(p, value)).length}
+          detail={detail}
+          onClick={() => onSelect(value)}
+          scrollTarget={scrollTarget}
+        />
+      ))}
+    </div>
+  );
+}
+
+function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staffMode = false, statusFilter, onStatusFilterChange }) {
   const [driverRoster, setDriverRoster] = useState([]);
   const [activeDriverField, setActiveDriverField] = useState('');
   const [savingPackage, setSavingPackage] = useState(false);
@@ -4979,7 +5035,9 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
   }, [liveMode, staffMode]);
   const [query, setQuery] = useState('');
   const [packagePage, setPackagePage] = useState(1);
-  const [filter, setFilter] = useState('All');
+  const [localFilter, setLocalFilter] = useState('All');
+  const filter = statusFilter ?? localFilter;
+  const setFilter = onStatusFilterChange ?? setLocalFilter;
   const [area, setArea] = useState('All');
   const [drafts, setDrafts] = useState({});
   const [paymentReviewDrafts, setPaymentReviewDrafts] = useState({});
@@ -4993,18 +5051,8 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
     'Returned to Godown',
     'Cancelled',
   ];
-  const active = (p) => !['Delivered', 'Cancelled'].includes(p.status);
-  const matchesFilter = (p, value) =>
-    value === 'All' ||
-    (value === 'Active'
-      ? ['Picked Up', 'Out for Delivery'].includes(p.status)
-      : value === 'Pending Pickup' ? p.status === 'Pending' && Boolean(p.driver?.trim()) : value === 'Unassigned'
-      ? active(p) && !p.driver?.trim()
-      : value === 'Boat'
-      ? active(p) && p.area === 'Boat'
-      : p.status === value);
   const count = (value) =>
-    packages.filter((p) => matchesFilter(p, value)).length;
+    packages.filter((p) => matchesDispatchStatus(p, value)).length;
   const packageSearch = query.trim().toLowerCase();
   const referenceRange = packageSearch.match(/(?:[a-z]+\s*)?0*(\d{1,4})\s*[-–]\s*(?:[a-z]+\s*)?0*(\d{1,4})/i);
   const referenceNumberQuery = packageSearch.match(/[a-z]+\s*[/\s-]*0*(\d{1,6})/i);
@@ -5016,7 +5064,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
       .includes(packageSearch);
     const rangeMatch = referenceRange && referenceNumber >= Number(referenceRange[1]) && referenceNumber <= Number(referenceRange[2]);
     const normalizedReferenceMatch = referenceNumberQuery && referenceNumber === Number(referenceNumberQuery[1]);
-    return matchesFilter(p, filter) &&
+    return matchesDispatchStatus(p, filter) &&
       (area === 'All' || p.area === area) &&
       (textMatch || rangeMatch || normalizedReferenceMatch);
   });
@@ -5059,32 +5107,12 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
     setArea('All');
     setQuery('');
   };
-  const summaryCards = (
-    <div className="stats-grid overview-summary">
-      {[
-        ['Needs assignment', 'Unassigned', 'Waiting for a driver'],
-        ['Pending pickup', 'Pending Pickup', 'Assigned and awaiting collection'],
-        ['Ongoing deliveries', 'Active', 'Picked up or on the way'],
-        ['Delivered', 'Delivered', 'Delivered'],
-        ['Failed deliveries', 'Failed Delivery', 'Needs review'],
-        ['Total packages', 'All', 'All packages'],
-      ].map(([label, value, detail]) => (
-        <Stat
-          key={value}
-          label={label}
-          value={count(value)}
-          detail={detail}
-          onClick={() => selectSummary(value)}
-        />
-      ))}
-    </div>
-  );
   return (
     <div className="operations-dashboard">
-      {staffMode && summaryCards}
+      {staffMode && <DispatchStatusCards packages={packages} onSelect={selectSummary} />}
       <div className="ops-heading">
         <div>
-          <h2 id="dispatch-queue-heading">Dispatch & delivery queue</h2>
+          <h2 id="dispatch-queue-heading">{DISPATCH_QUEUE_PAGE}</h2>
           <p>Assign drivers and update statuses.</p>
         </div>
         <button
@@ -5116,6 +5144,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
             <option value="All">All packages</option>
             <option value="Active">Active deliveries</option>
             <option value="Unassigned">Needs assignment</option>
+            <option value="Pending Pickup">Pending pickup</option>
             <option value="Boat">Boat handovers</option>
             {[...new Set([...statuses, ...packages.map((p) => p.status)])].map(
               (status) => (
@@ -5397,7 +5426,6 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
       <p className="ops-footnote">
         {liveMode ? 'Assignments and delivery updates are saved to the database.' : 'Tracking and invoice balances are demo-only.'}
       </p>
-      {!staffMode && summaryCards}
     </div>
   );
 }

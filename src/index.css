@@ -9271,3 +9271,32 @@ article.driver-rate-card input[type="number"] {
 
 .app[data-theme="night"] .package-mobile-card { background: #1e293b; }
 .app[data-theme="night"] .package-mobile-row:nth-child(even) .package-mobile-card { background: #263449; }
+
+
+/* On the mobile Packages screen, keep page controls outside the package
+   list and leave clearance below the footer for the Ask iGO launcher. */
+.workspace-bottom-actions {
+  display: contents;
+}
+@media (max-width: 768px) {
+  .workspace-bottom-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .workspace-bottom-actions:empty {
+    display: none;
+  }
+  .app .workspace-bottom-actions .floating-back,
+  .app .workspace-bottom-actions .igo-back-to-top {
+    position: static !important;
+    inset: auto !important;
+  }
+  .workspace-bottom-actions .igo-back-to-top {
+    margin-inline-start: auto;
+  }
+  .content:has(> .workspace-bottom-actions) {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  }
+}

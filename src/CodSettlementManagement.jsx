@@ -269,25 +269,25 @@ export default function CodSettlementManagement({ workspace = 'Partner', compact
     {error && <p role="alert" className="notice">{error}</p>}
     {!loading && !isAdmin && partnerId && <>
       <div className="stat-card" style={{ borderColor: '#155d43' }}>
-        <span>Available COD balance</span><strong style={{ color: '#155d43' }}>{mvr(verifiedAvailable)}</strong>
-        <small>Verified cash remaining after invoice offsets, completed transfers and pending requests</small>
+        <span>{compactBalance ? 'Available to use' : 'Available COD balance'}</span><strong style={{ color: '#155d43' }}>{mvr(verifiedAvailable)}</strong>
+        <small>{compactBalance ? 'After invoice deductions, bank transfers and pending requests' : 'Verified cash remaining after invoice offsets, completed transfers and pending requests'}</small>
       </div>
       <CodBalanceAction compact={compactBalance} label="Balance breakdown">
       <div className="stats-grid">
-        <div className="stat-card"><span>COD collected by drivers</span><strong>{mvr(totalCollected)}</strong></div>
-        <div className="stat-card"><span>COD received by iGO</span><strong>{mvr(totalVerified)}</strong></div>
-        <div className="stat-card"><span>Awaiting cash verification</span><strong>{mvr(Math.max(0,totalCollected-totalVerified))}</strong></div>
+        <div className="stat-card"><span>{compactBalance ? 'Collected by iGO' : 'COD collected by drivers'}</span><strong>{mvr(totalCollected)}</strong></div>
+        {!compactBalance && <div className="stat-card"><span>COD received by iGO</span><strong>{mvr(totalVerified)}</strong></div>}
+        <div className="stat-card"><span>{compactBalance ? 'Processing' : 'Awaiting cash verification'}</span><strong>{mvr(Math.max(0,totalCollected-totalVerified))}</strong></div>
         <div className="stat-card"><span>Applied to invoices</span><strong>{mvr(used)}</strong></div>
         <div className="stat-card"><span>Pending settlement requests</span><strong>{mvr(pendingAmount)}</strong><small>Reserved until reviewed</small></div>
         <div className="stat-card"><span>Pending bank payouts</span><strong>{mvr(payoutPending)}</strong></div>
         <div className="stat-card"><span>Transferred to bank</span><strong>{mvr(payoutPaid)}</strong></div>
-        <div className="stat-card"><span>COD eligible to request</span><strong>{mvr(requestable)}</strong><small>Includes collected cash not yet verified; approval requires verified cash</small></div>
+        <div className="stat-card"><span>{compactBalance ? 'Eligible for invoice requests' : 'COD eligible to request'}</span><strong>{mvr(requestable)}</strong><small>{compactBalance ? 'Includes payments still processing. Deductions are applied after approval.' : 'Includes collected cash not yet verified; approval requires verified cash'}</small></div>
       </div>
       </CodBalanceAction>
       <CodBalanceAction compact={compactBalance} label="Transfer to bank">
       <form onSubmit={submitPayout} style={{ display: 'grid', gap: 12 }}>
         {!compactBalance && <h3 style={{ margin: 0 }}>Request transfer to bank account</h3>}
-        <p className="muted" style={{ margin: 0 }}>Request any amount up to your available verified COD balance. iGO will transfer it manually after review.</p>
+        <p className="muted" style={{ margin: 0 }}>{compactBalance ? 'Request up to your available balance. iGO will transfer it after review.' : 'Request any amount up to your available verified COD balance. iGO will transfer it manually after review.'}</p>
         <label>Transfer amount (MVR)<input type="number" min="0.01" max={verifiedAvailable} step="0.01" required value={payoutForm.amount} onChange={e=>updatePayout('amount',e.target.value)} /></label>
         <button type="button" className="secondary-btn" disabled={verifiedAvailable<=0} onClick={()=>updatePayout('amount',verifiedAvailable.toFixed(2))}>Use full available balance</button>
         <label>Bank name<input required minLength={2} maxLength={100} value={payoutForm.bank} onChange={e=>updatePayout('bank',e.target.value)} /></label>
@@ -315,7 +315,7 @@ export default function CodSettlementManagement({ workspace = 'Partner', compact
           </label>
           <button type="button" className="secondary-btn" onClick={()=>setAmount(Math.max(0,Math.min(requestable,selectedDue)).toFixed(2))} disabled={!selected.length||requestable<=0}>Use maximum available</button>
           <label>Note (optional)<textarea rows={2} maxLength={500} value={note} onChange={e=>setNote(e.target.value)} placeholder="e.g. Please settle our oldest invoices from COD collections" /></label>
-          <p className="muted" style={{ margin: 0 }}>Submitting does not automatically pay invoices. Cash not yet physically received by iGO must be verified before approval.</p>
+          <p className="muted" style={{ margin: 0 }}>{compactBalance ? 'Submitting starts a request. The invoice balance changes only after iGO approves it.' : 'Submitting does not automatically pay invoices. Cash not yet physically received by iGO must be verified before approval.'}</p>
           <button className="primary-btn" type="submit" disabled={Boolean(busy)||!selected.length||!(requestable>0)}>{busy==='COD settlement request'?'Submitting…':'Request COD invoice settlement'}</button>
         </> : <p className="muted">There are no outstanding invoices to settle.</p>}
       </form>

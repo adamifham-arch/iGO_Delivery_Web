@@ -9300,3 +9300,49 @@ article.driver-rate-card input[type="number"] {
     padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Keep the Admin dispatch list close to the page title and filters. */
+.admin-dispatch-content > :is(.eyebrow, .subtitle) {
+  display: none;
+}
+.admin-dispatch-content > h1 {
+  margin: 0 0 12px;
+  font-size: clamp(21px, 4.5vw, 30px);
+  line-height: 1.15;
+}
+.admin-dispatch-content .ops-filters {
+  gap: 8px 10px;
+  scroll-margin-top: 70px;
+}
+.admin-dispatch-content .ops-filters > label {
+  gap: 3px;
+}
+.admin-dispatch-content .ops-filters :is(input, select, button),
+.admin-dispatch-results > button {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 9px;
+}
+.admin-dispatch-results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  margin: 4px 0;
+}
+.admin-dispatch-results .ops-count {
+  margin: 0;
+}
+@media (max-width: 768px) {
+  .content.admin-dispatch-content {
+    padding-top: 10px;
+  }
+  .admin-dispatch-content .ops-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dispatch-content .ops-filters > label:first-child {
+    grid-column: auto;
+  }
+}

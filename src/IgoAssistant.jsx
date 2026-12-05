@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { createPackages, getCurrentPartnerId, loadAiAssistantVisibility, loadPartnerDeliveryPricing } from './igoDatabase';
+import { useFloatingAssistant } from './useFloatingAssistant';
 import './IgoAssistant.css';
 
 const areas = ['Malé', 'Hulhumalé Phase 1', 'Hulhumalé Phase 2', 'Boat'];
@@ -156,55 +157,7 @@ export default function IgoAssistant({ workspaceRoot }) {
     if (open) bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [messages, pendingPackages, busy, open, error]);
 
-  // Keep the launcher at bottom right unless a visible page control is in its way.
-  useEffect(() => {
-    const launcher = launcherRef.current;
-    const main = workspaceRoot?.querySelector('.main');
-    if (!visible || open || !launcher || !main) return undefined;
-    let frame = 0;
-    let lift = 0;
-    const gap = 6;
-    const controls = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]';
-    const update = () => {
-      frame = 0;
-      const rect = launcher.getBoundingClientRect();
-      const preferredTop = rect.top + lift;
-      const boxes = Array.from(main.querySelectorAll(controls), el => el.getBoundingClientRect())
-        .filter(r => r.width && r.height && r.bottom > 0 && r.top < rect.bottom + lift
-          && r.right + gap > rect.left && r.left - gap < rect.right)
-        .sort((a, b) => b.top - a.top);
-      let top = preferredTop;
-      for (const r of boxes) {
-        if (r.bottom + gap > top && r.top - gap < top + rect.height) top = r.top - gap - rect.height;
-      }
-      const headerBottom = main.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
-      const hasRoom = top >= Math.max(gap, headerBottom + gap);
-      const next = hasRoom ? preferredTop - top : 0;
-      launcher.toggleAttribute('data-igo-ai-no-clearance', !hasRoom);
-      if (next !== lift) {
-        lift = next;
-        launcher.style.setProperty('--igo-ai-lift', lift + 'px');
-      }
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const changes = new MutationObserver(schedule);
-    changes.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
-    const sizes = new ResizeObserver(schedule);
-    sizes.observe(main);
-    sizes.observe(launcher);
-    window.addEventListener('scroll', schedule, { capture: true, passive: true });
-    window.addEventListener('resize', schedule);
-    schedule();
-    return () => {
-      cancelAnimationFrame(frame);
-      changes.disconnect();
-      sizes.disconnect();
-      window.removeEventListener('scroll', schedule, true);
-      window.removeEventListener('resize', schedule);
-      launcher.style.removeProperty('--igo-ai-lift');
-      launcher.removeAttribute('data-igo-ai-no-clearance');
-    };
-  }, [workspaceRoot, visible, open]);
+  const suppressLauncherClick = useFloatingAssistant(workspaceRoot, launcherRef, visible && !open);
 
   async function sendMessage(text = draft) {
     const message = String(text || '').trim();
@@ -414,7 +367,16 @@ export default function IgoAssistant({ workspaceRoot }) {
           <p className="igo-ai-footnote">AI can make mistakes. Verify package details and rates before confirming.</p>
         </section>
       )}
-      <button ref={launcherRef} className="igo-ai-launcher" aria-label={open ? 'Close iGO AI Assistant' : 'Open iGO AI Assistant'} type="button" onClick={() => setOpen(v => !v)}>
+      <button ref={launcherRef} className={'igo-ai-launcher' + (workspaceRoot && !open ? ' igo-ai-launcher-draggable' : '')}
+        aria-label={open ? 'Close iGO AI Assistant' : 'Open iGO AI Assistant'}
+        aria-description={workspaceRoot && !open ? 'Drag or use arrow keys to move. Press Home to reset its position.' : undefined}
+        type="button" onClick={event => {
+          if (suppressLauncherClick.current && event.detail > 0) {
+            suppressLauncherClick.current = false;
+            return;
+          }
+          setOpen(value => !value);
+        }}>
         <span aria-hidden="true">{open ? '×' : '✦'}</span><span>{open ? 'Close' : 'Ask iGO'}</span>
       </button>
     </div>

@@ -54,7 +54,11 @@ body.igo-ai-open .igo-back-to-top {
 .igo-ai-workspace-container { pointer-events: none; }
 .igo-ai-workspace-container :is(.igo-ai-panel, .igo-ai-launcher) { pointer-events: auto; }
 .igo-ai-workspace-container .igo-ai-launcher[data-igo-ai-no-clearance] { visibility: hidden; }
-.igo-ai-workspace-container .igo-ai-launcher {
-  position: relative;
-  bottom: var(--igo-ai-lift, 0px);
+.igo-ai-launcher-draggable {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transform: translate(var(--igo-ai-dx, 0px), var(--igo-ai-dy, 0px));
 }
+.igo-ai-launcher-draggable > span { pointer-events: none; }
+.igo-ai-launcher-draggable:active { cursor: grabbing; }

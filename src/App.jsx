@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
+import { packagesForWorkspace } from './workspacePackages';
 import HistoricalInvoiceForm from './HistoricalInvoiceForm';
 import './PartnerPackageDetails.css';
 import AccountingWorkspace from './AccountingWorkspace';
@@ -881,7 +882,11 @@ function MainApp() {
       window.removeEventListener('storage', sync);
     };
   }, []);
-  const [packages, setPackages] = useState(initialPackages);
+  const [packageRows, setPackages] = useState(initialPackages);
+  const packages = useMemo(
+    () => packagesForWorkspace(packageRows, workspace, databaseProfile?.role, linkedPartnerProfile?.id),
+    [packageRows, workspace, databaseProfile?.role, linkedPartnerProfile?.id],
+  );
   const [partnerAmountDue, setPartnerAmountDue] = useState(
     getPartnerDueFromStorage
   );

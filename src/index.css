@@ -9273,34 +9273,6 @@ article.driver-rate-card input[type="number"] {
 .app[data-theme="night"] .package-mobile-row:nth-child(even) .package-mobile-card { background: #263449; }
 
 
-/* On the mobile Packages screen, keep page controls outside the package
-   list and leave clearance below the footer for the Ask iGO launcher. */
-.workspace-bottom-actions {
-  display: contents;
-}
-@media (max-width: 768px) {
-  .workspace-bottom-actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-top: 16px;
-  }
-  .workspace-bottom-actions:empty {
-    display: none;
-  }
-  .app .workspace-bottom-actions .floating-back,
-  .app .workspace-bottom-actions .igo-back-to-top {
-    position: static !important;
-    inset: auto !important;
-  }
-  .workspace-bottom-actions .igo-back-to-top {
-    margin-inline-start: auto;
-  }
-  .content:has(> .workspace-bottom-actions) {
-    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 /* Keep the Admin dispatch list close to the page title and filters. */
 .admin-dispatch-content > :is(.eyebrow, .subtitle) {
   display: none;
@@ -9529,3 +9501,30 @@ article.driver-rate-card input[type="number"] {
   border-color: #3b4757;
 }
 [data-theme="night"] .igo-footer-dialog a { color: #f9d94b; }
+
+/* Workspace shortcuts stay in the page or menu, not above delivery controls. */
+.workspace-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.workspace-page-actions:empty,
+.workspace-assistant-slot:empty { display: none; }
+.workspace-page-actions .secondary-btn { min-height: 44px; }
+.workspace-page-actions .workspace-go-to-top { margin-inline-start: auto; }
+.workspace-assistant-slot .igo-ai-workspace-button {
+  min-height: 44px;
+  font-weight: 700;
+}
+.mobile-nav-dropdown .workspace-assistant-slot .igo-ai-workspace-button {
+  width: 100%;
+}
+.igo-ai-container.igo-ai-workspace-container .igo-ai-panel {
+  bottom: 0;
+}
+@media print {
+  .workspace-page-actions,
+  .workspace-assistant-slot { display: none !important; }
+}

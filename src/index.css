@@ -9411,3 +9411,121 @@ article.driver-rate-card input[type="number"] {
     grid-column: auto;
   }
 }
+
+/* Public footer and compact workspace support links. */
+.public-footer.igo-site-footer {
+  display: block;
+  box-sizing: border-box;
+  margin: 24px auto 0;
+  padding: clamp(16px, 3.5vw, 36px);
+  border: 0;
+  border-radius: 16px 16px 0 0;
+  background: #172130;
+  color: #d7e0ed;
+}
+.igo-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 24px;
+}
+.igo-footer-grid > * {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+.igo-site-footer h2 {
+  margin: 0 0 4px;
+  color: #f9d94b;
+  font-size: .78rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.igo-site-footer :is(a, button) {
+  color: #f4f7fb;
+  font-size: .9rem;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.igo-site-footer :is(a, button):hover { text-decoration: underline; }
+.igo-footer-grid > :not(.igo-footer-brand) > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.igo-footer-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  text-decoration: none;
+}
+.igo-footer-logo img { object-fit: contain; }
+.igo-site-footer .igo-footer-logo span { font-size: 1.12rem; }
+.igo-site-footer p { margin: 3px 0; overflow-wrap: anywhere; }
+.igo-site-footer .igo-footer-copyright {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #3b4757;
+  font-size: .76rem;
+}
+.igo-workspace-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 2px;
+}
+.igo-workspace-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.igo-workspace-footer :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.igo-footer-dialog {
+  box-sizing: border-box;
+  width: min(680px, calc(100% - 24px));
+  max-height: min(80dvh, 760px);
+  padding: clamp(12px, 4vw, 22px);
+  border: 1px solid #d8e0e8;
+  border-radius: 14px;
+  background: #fff;
+  color: #182333;
+  overflow: auto;
+}
+.igo-footer-dialog::backdrop { background: rgb(0 0 0 / 58%); }
+.igo-footer-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.igo-footer-dialog-header h2 { margin: 0; font-size: 1.25rem; }
+.igo-footer-dialog .secondary-btn { min-height: 44px; }
+@media (max-width: 650px) {
+  .igo-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .igo-footer-brand { grid-column: 1 / -1; }
+}
+@media (max-width: 350px) {
+  .igo-footer-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+[data-theme="night"] .igo-footer-dialog {
+  background: #172130;
+  color: #f4f7fb;
+  border-color: #3b4757;
+}
+[data-theme="night"] .igo-footer-dialog a { color: #f9d94b; }

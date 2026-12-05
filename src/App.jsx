@@ -3382,13 +3382,15 @@ function MainApp() {
           )}
 
           {page === 'Admin Operations' && workspace === 'Admin' && (
-            <>{databaseProfile?.role === 'admin' && <AdminDailyOverview key={databaseUser?.id} onNavigate={setPage} />}
-            <CodCollectionsDashboard packages={newestPackages} workspace="Admin" compact onOpen={() => setPage('COD Collections')} />
-            <AdminOperations
-              packages={newestPackages}
-              liveMode={Boolean(databaseProfile)}
-              onUpdate={updatePackageRecord}
-            /></>
+            <>
+              <AdminOperations
+                packages={newestPackages}
+                liveMode={Boolean(databaseProfile)}
+                onUpdate={updatePackageRecord}
+              />
+              {databaseProfile?.role === 'admin' && <AdminDailyOverview key={databaseUser?.id} onNavigate={setPage} />}
+              <CodCollectionsDashboard packages={newestPackages} workspace="Admin" compact onOpen={() => setPage('COD Collections')} />
+            </>
           )}
           {page === 'COD Collections' && (workspace === 'Admin' || (workspace === 'Partner' && partnerHasCodAccess)) && (
             <>
@@ -5057,28 +5059,29 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
     setArea('All');
     setQuery('');
   };
+  const summaryCards = (
+    <div className="stats-grid overview-summary">
+      {[
+        ['Needs assignment', 'Unassigned', 'Waiting for a driver'],
+        ['Pending pickup', 'Pending Pickup', 'Assigned and awaiting collection'],
+        ['Ongoing deliveries', 'Active', 'Picked up or on the way'],
+        ['Delivered', 'Delivered', 'Delivered'],
+        ['Failed deliveries', 'Failed Delivery', 'Needs review'],
+        ['Total packages', 'All', 'All packages'],
+      ].map(([label, value, detail]) => (
+        <Stat
+          key={value}
+          label={label}
+          value={count(value)}
+          detail={detail}
+          onClick={() => selectSummary(value)}
+        />
+      ))}
+    </div>
+  );
   return (
     <div className="operations-dashboard">
-      <div className="stats-grid overview-summary">
-        {[
-          ['Needs assignment', 'Unassigned', 'Waiting for a driver'],
-          ['Pending pickup', 'Pending Pickup', 'Assigned and awaiting collection'],
-          ['Ongoing deliveries', 'Active', 'Picked up or on the way'],
-          ['Delivered', 'Delivered', 'Delivered'],
-          ['Failed deliveries', 'Failed Delivery', 'Needs review'],
-          ['Total packages', 'All', 'All packages'],
-        ].map(([label, value, detail]) => (
-          <Stat
-            key={value}
-            label={label}
-            value={count(value)}
-            detail={detail}
-            onClick={() => selectSummary(value)}
-          />
-        ))}
-      </div>
-      
-      
+      {staffMode && summaryCards}
       <div className="ops-heading">
         <div>
           <h2 id="dispatch-queue-heading">Dispatch & delivery queue</h2>
@@ -5394,6 +5397,7 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
       <p className="ops-footnote">
         {liveMode ? 'Assignments and delivery updates are saved to the database.' : 'Tracking and invoice balances are demo-only.'}
       </p>
+      {!staffMode && summaryCards}
     </div>
   );
 }

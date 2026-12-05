@@ -100,13 +100,13 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
       suppressClick.current = false;
       const rect = launcher.getBoundingClientRect();
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false };
-      launcher.setPointerCapture(event.pointerId);
     };
     const onMove = event => {
       if (!drag || event.pointerId !== drag.id) return;
       const deltaX = event.clientX - drag.x;
       const deltaY = event.clientY - drag.y;
       if (!drag.moved && Math.hypot(deltaX, deltaY) < dragThreshold) return;
+      if (!drag.moved) launcher.setPointerCapture(event.pointerId);
       drag.moved = true;
       suppressClick.current = true;
       const base = geometry();

@@ -46,3 +46,15 @@ body.igo-ai-open .igo-back-to-top {
     right: 12px !important;
   }
 }
+
+/* Let the last workspace controls scroll clear of the floating launcher. */
+@media screen {
+  #root:has(.igo-ai-workspace-container) > .app > .main { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+}
+.igo-ai-workspace-container { pointer-events: none; }
+.igo-ai-workspace-container :is(.igo-ai-panel, .igo-ai-launcher) { pointer-events: auto; }
+.igo-ai-workspace-container .igo-ai-launcher[data-igo-ai-no-clearance] { visibility: hidden; }
+.igo-ai-workspace-container .igo-ai-launcher {
+  position: relative;
+  bottom: var(--igo-ai-lift, 0px);
+}

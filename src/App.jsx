@@ -715,7 +715,7 @@ function IgoFooter({ workspace = false, onSignIn }) {
 
 const DISPATCH_QUEUE_PAGE = 'Dispatch & delivery queue';
 
-function MainApp({ desktopAssistantHostRef, mobileAssistantHostRef }) {
+function MainApp({ workspaceRootRef }) {
   const [partnerCodTab, setPartnerCodTab] = useState('summary');
   const [dispatchFilter, setDispatchFilter] = useState('All');
   const openDispatchQueue = (status = 'All') => {
@@ -3040,7 +3040,7 @@ function MainApp({ desktopAssistantHostRef, mobileAssistantHostRef }) {
   );
 
   return (
-    <div className="app" data-theme={localStorage.getItem('igo-theme') === 'night' ? 'night' : 'day'}>
+    <div className="app" ref={workspaceRootRef} data-theme={localStorage.getItem('igo-theme') === 'night' ? 'night' : 'day'}>
       <aside className="sidebar">
         <div className="brand">
           <div>
@@ -3064,7 +3064,6 @@ function MainApp({ desktopAssistantHostRef, mobileAssistantHostRef }) {
         </div>
 
         <p className="nav-label">MY WORKSPACE</p>
-        <div className="workspace-assistant-slot" ref={desktopAssistantHostRef} />
 
         {navItems.map(([name, icon, label = name]) => (
           <button
@@ -3136,7 +3135,6 @@ function MainApp({ desktopAssistantHostRef, mobileAssistantHostRef }) {
           >
             ☰ Menu
           </button>
-          <div className="workspace-assistant-slot mobile-assistant-slot" ref={mobileAssistantHostRef} />
 
           {showMobileNav && (
             <div className="mobile-nav-dropdown" id="mobile-primary-navigation">
@@ -9767,10 +9765,10 @@ function PublicPackageTracking({ token }) {
   </main>;
 }
 
-function App({ desktopAssistantHostRef, mobileAssistantHostRef }) {
+function App({ workspaceRootRef }) {
   const trackingToken = new URLSearchParams(window.location.search).get('track');
   if (trackingToken) return <PublicPackageTracking token={trackingToken} />;
-  return <MainApp desktopAssistantHostRef={desktopAssistantHostRef} mobileAssistantHostRef={mobileAssistantHostRef} />;
+  return <MainApp workspaceRootRef={workspaceRootRef} />;
 }
 
 export default App;

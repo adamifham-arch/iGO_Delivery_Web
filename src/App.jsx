@@ -649,6 +649,7 @@ async function preparePartnerProfileImage(file, maxBytes = 256 * 1024) {
 const DISPATCH_QUEUE_PAGE = 'Dispatch & delivery queue';
 
 function MainApp() {
+  const [partnerCodTab, setPartnerCodTab] = useState('summary');
   const [dispatchFilter, setDispatchFilter] = useState('All');
   const openDispatchQueue = (status = 'All') => {
     setDispatchFilter(status);
@@ -716,6 +717,7 @@ function MainApp() {
   // Reset after the destination has rendered, including on mobile WebViews.
   useEffect(() => {
     const isPageDestination = workspace === 'Finance' ||
+      (workspace === 'Partner' && page === 'COD Collections') ||
       (workspace === 'Admin' && ['Admin Operations', DISPATCH_QUEUE_PAGE].includes(page));
     if (!isPageDestination || notificationScrollRequest?.targetId) return undefined;
     const frame = window.requestAnimationFrame(() => {
@@ -1900,7 +1902,7 @@ function MainApp() {
       }
       if (destination === 'Packages' && packageReference) setSearch(String(packageReference));
       if (destination === DISPATCH_QUEUE_PAGE) openDispatchQueue();
-      else setPage(destination);
+      else setPage(destination, ['cod-payout-requests', 'cod-settlement-requests'].includes(targetId) ? 'balance' : 'summary');
       if (targetId) setNotificationScrollRequest({ targetId, requestId: Date.now() + Math.random() });
     };
     void navigate();
@@ -1934,7 +1936,8 @@ function MainApp() {
     setAuthMode(nextMode);
   }
 
-  function setPage(nextPage) {
+  function setPage(nextPage, codTab = 'summary') {
+    if (nextPage === 'COD Collections') setPartnerCodTab(codTab === 'balance' ? 'balance' : 'summary');
     if (navigation.page === nextPage) return;
     setShowMobileNav(false);
     setNotice('');
@@ -3415,10 +3418,18 @@ function MainApp() {
               onStatusFilterChange={setDispatchFilter}
             />
           )}
-          {page === 'COD Collections' && (workspace === 'Admin' || (workspace === 'Partner' && partnerHasCodAccess)) && (
+          {isPartnerCodPage && (
+            <PartnerCodTabs
+              packages={newestPackages}
+              tab={partnerCodTab}
+              onTabChange={setPartnerCodTab}
+              canUseBalance={Boolean(databaseProfile)}
+            />
+          )}
+          {page === 'COD Collections' && workspace === 'Admin' && (
             <>
-              <CodCollectionsDashboard packages={newestPackages} workspace={workspace} showIntro={!isPartnerCodPage} />
-              {databaseProfile && <CodSettlementManagement workspace={workspace} />}
+              <CodCollectionsDashboard packages={newestPackages} workspace="Admin" />
+              {databaseProfile && <CodSettlementManagement workspace="Admin" />}
             </>
           )}
           {page === 'Add Package' && workspace === 'Admin' && (
@@ -4182,7 +4193,12 @@ function MainApp() {
                 <p>{databaseProfile ? 'Official invoices and payment status from your account.' : 'Official records appear after database setup.'}</p>
                 <SectionErrorBoundary><FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} mode="invoices" showCod={workspace !== 'Partner' || partnerHasCodAccess} /></SectionErrorBoundary>
               </div>
-              {databaseProfile && (workspace === 'Admin' || (workspace === 'Partner' && partnerHasCodAccess)) && <CodSettlementManagement workspace={workspace} />}
+              {databaseProfile && workspace === 'Admin' && <CodSettlementManagement workspace="Admin" />}
+              {databaseProfile && workspace === 'Partner' && partnerHasCodAccess && (
+                <button className="secondary-btn" type="button" onClick={() => setPage('COD Collections', 'balance')}>
+                  Use COD Balance
+                </button>
+              )}
             </>
           )}
 
@@ -4248,9 +4264,66 @@ function RiderCashHandover({actorId,packages}) {
   </section>;
 }
 
-function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen, showIntro = true }) {
+const PARTNER_COD_TABS = [
+  ['summary', 'Summary'],
+  ['orders', 'COD Orders'],
+  ['drivers', 'By Driver'],
+  ['balance', 'Use COD Balance'],
+];
+
+function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
+  const tabId = (key) => 'partner-cod-tab-' + key;
+  const panelId = (key) => 'partner-cod-panel-' + key;
+  const handleKeyDown = (event, index) => {
+    const count = PARTNER_COD_TABS.length;
+    const next = event.key === 'ArrowRight' ? (index + 1) % count
+      : event.key === 'ArrowLeft' ? (index + count - 1) % count
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? count - 1 : null;
+    if (next == null) return;
+    event.preventDefault();
+    const [key] = PARTNER_COD_TABS[next];
+    onTabChange(key);
+    document.getElementById(tabId(key))?.focus();
+  };
+  return (
+    <>
+      <div role="tablist" aria-label="COD Collections sections"
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, marginBottom: 12 }}>
+        {PARTNER_COD_TABS.map(([key, label], index) => (
+          <button key={key} type="button" role="tab" id={tabId(key)}
+            aria-selected={tab === key} aria-controls={panelId(key)} tabIndex={tab === key ? 0 : -1}
+            className={tab === key ? 'primary-btn' : 'secondary-btn'}
+            style={{ minWidth: 0, minHeight: 44, whiteSpace: 'normal', padding: '5px 4px', fontSize: 'clamp(11px, 3vw, 14px)', lineHeight: 1.15 }}
+            onKeyDown={(event) => handleKeyDown(event, index)} onClick={() => onTabChange(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {PARTNER_COD_TABS.map(([key]) => (
+        <div key={key} id={panelId(key)} role="tabpanel" aria-labelledby={tabId(key)} hidden={tab !== key} tabIndex={0}>
+          {key === 'balance' ? (canUseBalance
+            ? <CodSettlementManagement workspace="Partner" compactPartner />
+            : <p className="muted">Sign in to request a transfer or apply COD to an invoice.</p>)
+            : (tab === key && <CodCollectionsDashboard packages={packages} workspace="Partner" showIntro={false} view={key} />)}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen, showIntro = true, view = 'all' }) {
+  const [orderQuery, setOrderQuery] = useState('');
+  const summaryVisible = view === 'all' || view === 'summary';
+  const ordersVisible = view === 'all' || view === 'orders';
+  const driversVisible = view === 'all' || view === 'drivers';
   const moneyCod = (value) => 'MVR ' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const orders = packages.filter((p) => p.codAmount != null && Number(p.codAmount) > 0);
+  const searchTerm = orderQuery.trim().toLowerCase();
+  const shownOrders = view === 'orders' && searchTerm
+    ? orders.filter((p) => [p.id, p.trackingReference, p.customer, p.driver, p.status, p.codCollectedAt ? 'Cash collected' : 'Not collected']
+      .some((field) => String(field ?? '').toLowerCase().includes(searchTerm)))
+    : orders;
   const collected = orders.filter((p) => p.codCollectedAt && p.codCollectedAmount != null);
   const waiting = orders.filter((p) => !p.codCollectedAt && !['Cancelled', 'Delivered', 'Failed Delivery', 'Returned to Godown'].includes(p.status));
   const collectedTotal = collected.reduce((total, p) => total + Number(p.codCollectedAmount || 0), 0);
@@ -4308,17 +4381,21 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
         {compact && onOpen && <button className="secondary-btn" type="button" onClick={onOpen}>View COD details</button>}
         {compact && workspace === 'Admin' && <span className="muted">Open COD Collections for the full breakdown</span>}
       </div>}
-      <div className="stats-grid" style={{ marginBottom: 12 }}>
-        <div className="stat-card"><span className="stat-label">Total cash collected</span><strong>{moneyCod(collectedTotal)}</strong><small>{collected.length} confirmed COD deliveries</small></div>
-        <div className="stat-card"><span className="stat-label">Awaiting collection</span><strong>{moneyCod(pendingTotal)}</strong><small>{waiting.length} active COD deliveries</small></div>
-        <div className="stat-card"><span className="stat-label">COD orders registered</span><strong>{orders.length}</strong><small>Only orders marked COD are counted</small></div>
-        <div className="stat-card"><span className="stat-label">Awaiting physical cash handover</span><strong>{moneyCod(awaitingHandover)}</strong></div>
-        <div className="stat-card"><span className="stat-label">Cash received by iGO</span><strong>{moneyCod(receivedTotal)}</strong></div>
+      {summaryVisible && <>
+      <div className="stats-grid" style={{ marginBottom: view === 'summary' ? 8 : 12, gap: view === 'summary' ? 8 : undefined }}>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Total cash collected</span><strong>{moneyCod(collectedTotal)}</strong><small>{collected.length} confirmed COD deliveries</small></div>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Awaiting collection</span><strong>{moneyCod(pendingTotal)}</strong><small>{waiting.length} active COD deliveries</small></div>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">COD orders registered</span><strong>{orders.length}</strong><small>Only orders marked COD are counted</small></div>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Awaiting physical cash handover</span><strong>{moneyCod(awaitingHandover)}</strong></div>
+        <div className="stat-card" style={view === 'summary' ? { padding: 10, gap: 5 } : undefined}><span className="stat-label">Cash received by iGO</span><strong>{moneyCod(receivedTotal)}</strong></div>
       </div>
-      <small className="muted">Cash is recorded when the driver confirms collection and delivery. These figures do not establish that cash has been remitted to iGO or paid to partners.</small>
-      {!compact && (
-        <div style={{ marginTop: 16, display: 'grid', gap: 12 }}>
-          <div className="card" style={{ padding: 14 }}>
+      <small className="muted">{view === 'summary'
+        ? 'Collected cash is not necessarily received by iGO or paid out yet.'
+        : 'Cash is recorded when the driver confirms collection and delivery. These figures do not establish that cash has been remitted to iGO or paid to partners.'}</small>
+      </>}
+      {(driversVisible || ordersVisible) && (
+        <div style={{ marginTop: view === 'all' ? 16 : 0, display: 'grid', gap: 12 }}>
+          {driversVisible && <div className="card" style={{ padding: 14 }}>
             <h3 style={{ margin: '0 0 10px' }}>{groupTitle}</h3>
             {groupRows(groupValue).length
               ? groupRows(groupValue).map((row) => (
@@ -4326,8 +4403,8 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
                   <span>{row.label} <small>({row.count})</small></span><strong>{moneyCod(row.amount)}</strong>
                 </p>
               )) : <p className="muted">No COD cash collected yet.</p>}
-          </div>
-          {workspace === 'Admin' && <div className="card" style={{ padding: 14 }}>
+          </div>}
+          {driversVisible && workspace === 'Admin' && <div className="card" style={{ padding: 14 }}>
             <h3 style={{ margin: '0 0 10px' }}>Collected by driver</h3>
             {groupByDriver.length ? groupByDriver.map((row) => (
               <p key={row.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, margin: '8px 0' }}>
@@ -4335,11 +4412,18 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
               </p>
             )) : <p className="muted">No COD cash collected yet.</p>}
           </div>}
-          <div className="card" style={{ padding: 14 }}>
+          {ordersVisible && <div className="card" style={{ padding: 14 }}>
             <h3 style={{ margin: '0 0 10px' }}>Package collection records</h3>
-            {orders.length ? (
+            {view === 'orders' && orders.length > 0 && (
+              <label style={{ display: 'grid', gap: 4, marginBottom: 10 }}>
+                Search COD orders
+                <input type="search" value={orderQuery} onChange={(event) => setOrderQuery(event.target.value)}
+                  placeholder="Order ID, reference, name or status" />
+              </label>
+            )}
+            {shownOrders.length ? (
               <div style={{ display: 'grid', gap: 9 }}>
-                {orders.map((p) => <article key={p.dbId || p.id} style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: 9, display: 'flex', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+                {shownOrders.map((p) => <article key={p.dbId || p.id} style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: 9, display: 'flex', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
                   <div><strong>{p.id} · {p.customer || 'Customer'}</strong>
                     <div className="muted">{workspace === 'Admin' ? (p.partnerName || 'Partner') + ' · ' : ''}{p.driver || 'Driver unassigned'} · {p.status}</div>
                     {p.codCollectedAt && <small className="muted">Cash recorded {new Date(p.codCollectedAt).toLocaleString()}</small>}
@@ -4350,8 +4434,8 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
                   </div>
                 </article>)}
               </div>
-            ) : <p className="muted">No cash-on-delivery packages have been registered in this workspace.</p>}
-          </div>
+            ) : <p className="muted">{orders.length ? 'No COD orders match your search.' : 'No cash-on-delivery packages have been registered in this workspace.'}</p>}
+          </div>}
         </div>
       )}
     </section>

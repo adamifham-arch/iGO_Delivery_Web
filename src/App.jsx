@@ -3217,7 +3217,7 @@ function MainApp() {
           
         </header>
 
-        <section className="content">
+        <section className={page === DISPATCH_QUEUE_PAGE && workspace === 'Admin' ? 'content admin-dispatch-content' : 'content'}>
           {partnerSetupOpen && databaseProfile?.role === 'admin' && (
             <div className="workspace-setup-backdrop">
               <form className="workspace-setup-card" role="dialog" aria-modal="true" aria-labelledby="partner-workspace-setup-title" onSubmit={saveAdminPartnerSetup}>
@@ -5107,33 +5107,36 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
     setArea('All');
     setQuery('');
   };
+  const boatHandovers = (
+    <button type="button" className="secondary-btn" onClick={() => selectSummary('Boat')}>
+      Boat handovers ({count('Boat')})
+    </button>
+  );
   return (
     <div className="operations-dashboard">
-      {staffMode && <DispatchStatusCards packages={packages} onSelect={selectSummary} />}
-      <div className="ops-heading">
-        <div>
-          <h2 id="dispatch-queue-heading">{DISPATCH_QUEUE_PAGE}</h2>
-          <p>Assign drivers and update statuses.</p>
-        </div>
-        <button
-          type="button"
-          className="secondary-btn"
-          onClick={() => selectSummary('Boat')}
-        >
-          Boat handovers ({count('Boat')})
-        </button>
-      </div>
+      {staffMode && (
+        <>
+          <DispatchStatusCards packages={packages} onSelect={selectSummary} />
+          <div className="ops-heading">
+            <div>
+              <h2 id="dispatch-queue-heading">{DISPATCH_QUEUE_PAGE}</h2>
+              <p>Assign drivers and update statuses.</p>
+            </div>
+            {boatHandovers}
+          </div>
+        </>
+      )}
       {feedback && (
         <p className="notice" role="status">
           {feedback}
         </p>
       )}
-      <div className="ops-filters">
+      <div className="ops-filters" id={staffMode ? undefined : 'dispatch-queue-heading'}>
         <label>
           Search packages
           <input
             type="search"
-            placeholder="ID, customer, phone, address or driver"
+            placeholder={staffMode ? 'ID, customer, phone, address or driver' : 'ID, name or phone'}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -5170,9 +5173,12 @@ function AdminOperations({ packages, onUpdate, onCreated, liveMode = false, staf
           Reset filters
         </button>
       </div>
-      <p className="ops-count" aria-live="polite">
-        {filtered.length} of {packages.length} packages
-      </p>
+      <div className={staffMode ? undefined : 'admin-dispatch-results'}>
+        <p className="ops-count" aria-live="polite">
+          {filtered.length} of {packages.length} packages
+        </p>
+        {!staffMode && boatHandovers}
+      </div>
       <div className="ops-queue">
         {!filtered.length && (
           <p className="empty">No packages match these filters.</p>

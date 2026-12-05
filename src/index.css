@@ -9346,3 +9346,68 @@ article.driver-rate-card input[type="number"] {
     grid-column: auto;
   }
 }
+
+/* Partner COD panels follow the width of the workspace, not the screen. */
+[role="tabpanel"][id^="partner-cod-panel-"] {
+  container: partner-cod / inline-size;
+  min-inline-size: 0;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] :is(.card, .stat-card, .stats-grid, article, article > div, details, form, label) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] .stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] .stats-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] .stat-card {
+  padding: clamp(10px, 3cqi, 16px);
+  gap: 5px;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] .stat-card > strong {
+  font-size: clamp(18px, 5.2cqi, 28px);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] :is(input:not([type="checkbox"]), textarea) {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+#partner-cod-panel-balance input[type="checkbox"] {
+  inline-size: 18px;
+  block-size: 18px;
+  min-block-size: 18px;
+  flex: 0 0 18px;
+}
+[role="tabpanel"][id^="partner-cod-panel-"] button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container partner-cod (max-width: 335px) {
+  [role="tabpanel"][id^="partner-cod-panel-"] .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #partner-cod-panel-orders article > div {
+    flex-basis: 100%;
+    text-align: start !important;
+  }
+}
+@container partner-cod (min-width: 620px) {
+  [role="tabpanel"][id^="partner-cod-panel-"] .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [role="tabpanel"][id^="partner-cod-panel-"] .stats-grid > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}

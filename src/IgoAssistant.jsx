@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from './supabase';
 import { createPackages, getCurrentPartnerId, loadAiAssistantVisibility, loadPartnerDeliveryPricing } from './igoDatabase';
 import './IgoAssistant.css';
@@ -30,7 +31,8 @@ function currentWorkspace() {
   }
 }
 
-export default function IgoAssistant() {
+export default function IgoAssistant({ desktopHost, mobileHost }) {
+  const inWorkspace = Boolean(desktopHost);
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
   const [workspace, setWorkspace] = useState('Public');
@@ -102,16 +104,6 @@ export default function IgoAssistant() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
-
-  // Keep other floating controls clear of the launcher. When the chat is
-  // expanded, hide Back to Top so it does not sit behind the chat panel.
-  useEffect(() => {
-    document.body.classList.toggle('igo-ai-visible', visible);
-    document.body.classList.toggle('igo-ai-open', visible && open);
-    return () => {
-      document.body.classList.remove('igo-ai-visible', 'igo-ai-open');
-    };
-  }, [visible, open]);
 
   // A shared browser must not expose one account's previous chat after logout/login.
   useEffect(() => {
@@ -308,8 +300,19 @@ export default function IgoAssistant() {
 
   if (!visible) return null;
 
+
+  const workspaceLauncher = (className) => (
+    <button className={className + ' igo-ai-workspace-button'} type="button"
+      aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <span aria-hidden="true">✦</span> Ask iGO
+    </button>
+  );
   return (
-    <div className="igo-ai-container">
+    <>
+      {desktopHost && createPortal(workspaceLauncher('nav-item'), desktopHost)}
+      {mobileHost && createPortal(workspaceLauncher(''), mobileHost)}
+      {(!inWorkspace || open) && (
+    <div className={'igo-ai-container' + (inWorkspace ? ' igo-ai-workspace-container' : '')}>
       {open && (
         <section className="igo-ai-panel" role="dialog" aria-modal="false" aria-label="iGO AI Assistant">
           <header className="igo-ai-header">
@@ -373,9 +376,11 @@ export default function IgoAssistant() {
           <p className="igo-ai-footnote">AI can make mistakes. Verify package details and rates before confirming.</p>
         </section>
       )}
-      <button className="igo-ai-launcher" aria-label={open ? 'Close iGO AI Assistant' : 'Open iGO AI Assistant'} type="button" onClick={() => setOpen(v => !v)}>
+      {!inWorkspace && <button className="igo-ai-launcher" aria-label={open ? 'Close iGO AI Assistant' : 'Open iGO AI Assistant'} type="button" onClick={() => setOpen(v => !v)}>
         <span aria-hidden="true">{open ? '×' : '✦'}</span><span>{open ? 'Close' : 'Ask iGO'}</span>
-      </button>
+      </button>}
     </div>
+      )}
+    </>
   );
 }

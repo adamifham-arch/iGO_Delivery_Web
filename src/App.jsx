@@ -2931,6 +2931,50 @@ function MainApp() {
     );
   }
 
+  const workspaceNavigationActions = (
+    <>
+      {navigation.history.length > 0 && (
+        <button
+          type="button"
+          className="floating-back"
+          onClick={goBack}
+          aria-label={`Go back to ${
+            navigation.history[navigation.history.length - 1].page
+          }`}
+        >
+          <span aria-hidden="true">←</span> Back
+        </button>
+      )}
+      {showGoToTop && workspace !== 'Finance' && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Go to top"
+          className="igo-back-to-top"
+          title="Go to top"
+          style={{
+            position: 'fixed',
+            right: 20,
+            bottom: 20,
+            zIndex: 1000,
+            width: 48,
+            height: 48,
+            border: 0,
+            borderRadius: '50%',
+            background: '#174f39',
+            color: '#fff',
+            fontSize: 24,
+            lineHeight: 1,
+            cursor: 'pointer',
+            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.22)',
+          }}
+        >
+          ↑
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="app" data-theme={localStorage.getItem('igo-theme') === 'night' ? 'night' : 'day'}>
       <aside className="sidebar">
@@ -4117,50 +4161,15 @@ function MainApp() {
             </>
           )}
 
+          {page === 'Packages' && (
+            <div className="workspace-bottom-actions">{workspaceNavigationActions}</div>
+          )}
           <footer>
             iGO Delivery · {databaseProfile ? 'Connected to Supabase' : 'Demo workspace'}
           </footer>
         </section>
       </main>
-      {navigation.history.length > 0 && (
-        <button
-          type="button"
-          className="floating-back"
-          onClick={goBack}
-          aria-label={`Go back to ${
-            navigation.history[navigation.history.length - 1].page
-          }`}
-        >
-          <span aria-hidden="true">←</span> Back
-        </button>
-      )}
-      {showGoToTop && workspace !== 'Finance' && (
-        <button
-          type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="Go to top"
-          className="igo-back-to-top"
-          title="Go to top"
-          style={{
-            position: 'fixed',
-            right: 20,
-            bottom: 20,
-            zIndex: 1000,
-            width: 48,
-            height: 48,
-            border: 0,
-            borderRadius: '50%',
-            background: '#174f39',
-            color: '#fff',
-            fontSize: 24,
-            lineHeight: 1,
-            cursor: 'pointer',
-            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.22)',
-          }}
-        >
-          ↑
-        </button>
-      )}
+      {page !== 'Packages' && workspaceNavigationActions}
     </div>
   );
 }

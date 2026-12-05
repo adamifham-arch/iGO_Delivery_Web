@@ -2707,6 +2707,8 @@ function MainApp() {
 
   // Only the current partner's explicit COD permission enables COD UI.
   const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
+  const isPartnerCodPage = workspace === 'Partner' && page === 'COD Collections' && partnerHasCodAccess;
+  const compactWorkspaceHeading = isPartnerCodPage || ['User Management', 'Packages'].includes(page);
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
   const canAdministerFinance = isSuperadmin || databaseProfile?.financeAdmin === true;
@@ -3234,7 +3236,7 @@ function MainApp() {
               </form>
             </div>
           )}
-          <div className="eyebrow" style={['User Management', 'Packages'].includes(page) ? { fontSize: 9, letterSpacing: 1.4, lineHeight: 1 } : undefined}>
+          {!isPartnerCodPage && <div className="eyebrow" style={compactWorkspaceHeading ? { fontSize: 9, letterSpacing: 1.4, lineHeight: 1 } : undefined}>
             {workspace === 'Finance' ? 'FINANCE WORKSPACE' : workspace === 'Admin'
               ? 'OPERATIONS WORKSPACE'
               : workspace === 'Staff'
@@ -3242,10 +3244,11 @@ function MainApp() {
               : workspace === 'Driver'
               ? 'DRIVER WORKSPACE'
               : 'PARTNER WORKSPACE'}
-          </div>
-          <h1 id="workspace-page-heading" tabIndex={-1} style={['User Management', 'Packages'].includes(page) ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' && workspace === 'Admin' ? 'Add Package for a Partner' : page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
-          <p className="subtitle" style={['User Management', 'Packages'].includes(page) ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
-            {workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
+          </div>}
+          <h1 id="workspace-page-heading" tabIndex={-1} style={compactWorkspaceHeading ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' && workspace === 'Admin' ? 'Add Package for a Partner' : page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
+          <p className="subtitle" style={compactWorkspaceHeading ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
+            {isPartnerCodPage ? 'Cash collected for your orders. Delivery fees are separate.'
+              : workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
               ? 'Admin workspace.'
               : workspace === 'Driver'
               ? page === 'About'
@@ -3414,7 +3417,7 @@ function MainApp() {
           )}
           {page === 'COD Collections' && (workspace === 'Admin' || (workspace === 'Partner' && partnerHasCodAccess)) && (
             <>
-              <CodCollectionsDashboard packages={newestPackages} workspace={workspace} />
+              <CodCollectionsDashboard packages={newestPackages} workspace={workspace} showIntro={!isPartnerCodPage} />
               {databaseProfile && <CodSettlementManagement workspace={workspace} />}
             </>
           )}
@@ -4245,7 +4248,7 @@ function RiderCashHandover({actorId,packages}) {
   </section>;
 }
 
-function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen }) {
+function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen, showIntro = true }) {
   const moneyCod = (value) => 'MVR ' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const orders = packages.filter((p) => p.codAmount != null && Number(p.codAmount) > 0);
   const collected = orders.filter((p) => p.codCollectedAt && p.codCollectedAmount != null);
@@ -4295,8 +4298,8 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
     : (p) => p.driver || 'Unassigned driver';
   const groupByDriver = workspace === 'Admin' ? groupRows((p) => p.driver || 'Unassigned driver') : [];
   return (
-    <section className="card cod-collections-dashboard" aria-label="COD cash collections" style={{ padding: 18, marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+    <section className="card cod-collections-dashboard" aria-label="COD cash collections" style={{ padding: showIntro ? 18 : 0, marginBottom: 16 }}>
+      {showIntro && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
         <div>
           <p className="eyebrow" style={{ marginBottom: 4 }}>CASH ON DELIVERY</p>
           <h2 style={{ margin: '0 0 5px' }}>{compact ? 'COD cash collected' : 'COD Collections'}</h2>
@@ -4304,7 +4307,7 @@ function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact =
         </div>
         {compact && onOpen && <button className="secondary-btn" type="button" onClick={onOpen}>View COD details</button>}
         {compact && workspace === 'Admin' && <span className="muted">Open COD Collections for the full breakdown</span>}
-      </div>
+      </div>}
       <div className="stats-grid" style={{ marginBottom: 12 }}>
         <div className="stat-card"><span className="stat-label">Total cash collected</span><strong>{moneyCod(collectedTotal)}</strong><small>{collected.length} confirmed COD deliveries</small></div>
         <div className="stat-card"><span className="stat-label">Awaiting collection</span><strong>{moneyCod(pendingTotal)}</strong><small>{waiting.length} active COD deliveries</small></div>

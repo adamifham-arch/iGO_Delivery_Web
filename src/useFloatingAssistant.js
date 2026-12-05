@@ -113,23 +113,41 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
         ? margin + pos.along * (base.maxY - margin)
         : (edge === 'top' ? margin : base.maxY);
 
-      // Make room for page controls by sliding along the chosen edge, never inward.
-      const preferred = side ? y : x;
-      const max = side ? base.maxY : base.maxX;
-      const room = [];
+      // Keep controls tappable by sliding along the chosen edge. If that entire
+      // edge is blocked, use the nearest clear edge until the page moves.
+      const boxes = [];
       for (const el of main.querySelectorAll(controls)) {
         const r = el.getBoundingClientRect();
-        if (!r.width || !r.height || r.bottom <= 0 || r.top >= window.innerHeight
-          || r.right <= 0 || r.left >= document.documentElement.clientWidth) continue;
-        if (side ? (r.right + gap > x && r.left - gap < x + width)
-          : (r.bottom + gap > y && r.top - gap < y + height)) {
-          room.push(side ? [r.top, r.bottom] : [r.left, r.right]);
+        if (r.width && r.height && r.bottom > 0 && r.top < window.innerHeight
+          && r.right > 0 && r.left < document.documentElement.clientWidth) boxes.push(r);
+      }
+      const clearPoint = (candidate, left, top) => {
+        const vertical = isSide(candidate);
+        const intervals = boxes.filter(r => vertical
+          ? r.right + gap > left && r.left - gap < left + width
+          : r.bottom + gap > top && r.top - gap < top + height
+        ).map(r => vertical ? [r.top, r.bottom] : [r.left, r.right]);
+        const offset = nearestClearOffset(intervals, vertical ? top : left,
+          vertical ? height : width, vertical ? base.maxY : base.maxX);
+        return offset === null ? null : vertical ? [left, offset] : [offset, top];
+      };
+      let clear = clearPoint(edge, x, y);
+      if (!clear) {
+        let nearest = Infinity;
+        for (const candidate of edges) {
+          if (candidate === edge) continue;
+          const left = candidate === 'left' ? margin : candidate === 'right' ? base.maxX : clamp(x, margin, base.maxX);
+          const top = candidate === 'top' ? margin : candidate === 'bottom' ? base.maxY : clamp(y, margin, base.maxY);
+          const point = clearPoint(candidate, left, top);
+          const distance = point ? Math.hypot(point[0] - x, point[1] - y) : Infinity;
+          if (distance < nearest) {
+            nearest = distance;
+            clear = point;
+          }
         }
       }
-      const clearOffset = nearestClearOffset(room, preferred, side ? height : width, max);
-      launcher.toggleAttribute('data-igo-ai-no-clearance', clearOffset === null);
-      const along = clearOffset ?? preferred;
-      place(side ? x : along, side ? along : y, base);
+      launcher.toggleAttribute('data-igo-ai-no-clearance', !clear);
+      place(clear?.[0] ?? x, clear?.[1] ?? y, base);
     };
 
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };

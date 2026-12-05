@@ -104,9 +104,9 @@ const getDeliveryFee = (destination) =>
   deliveryRates[partnerOperatingLocation]?.[destination] ?? 35;
 const packageSizeLabels = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large' };
 const PARTNER_SERVICE_AGREEMENT_VERSION = '2026-11-19-v1';
-function PartnerServiceAgreement() {
+function PartnerServiceAgreement({ expanded = false } = {}) {
   return (
-    <details className="partner-agreement">
+    <details className="partner-agreement" open={expanded || undefined}>
       <summary>Read Partner Service Agreement &amp; Prohibited Items Declaration</summary>
       <article className="partner-agreement-content">
         <p><strong>Service Provider:</strong> BAIRUHA INVESTMENTS PRIVATE LIMITED, operating as iGO Delivery (“iGO”)</p>
@@ -645,6 +645,72 @@ async function preparePartnerProfileImage(file, maxBytes = 256 * 1024) {
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+const IGO_HELP_EMAIL = 'admin@igomv.com';
+const IGO_HELP_PHONE = '+9607654999';
+
+function IgoFooter({ workspace = false, onSignIn }) {
+  const dialogRef = useRef(null);
+  const [dialogTopic, setDialogTopic] = useState('');
+  const openTopic = (topic) => {
+    setDialogTopic(topic);
+    dialogRef.current?.showModal();
+  };
+  return (
+    <>
+      {workspace ? (
+        <footer className="igo-workspace-footer">
+          <span>iGO Delivery</span>
+          <nav aria-label="Workspace help and policies">
+            <a href={'mailto:' + IGO_HELP_EMAIL}>Help</a>
+            <button type="button" onClick={() => openTopic('policies')}>Policies</button>
+          </nav>
+        </footer>
+      ) : (
+        <footer className="public-footer igo-site-footer">
+          <div className="igo-footer-grid">
+            <section className="igo-footer-brand" aria-label="About iGO Delivery">
+              <a href="#home" className="igo-footer-logo">
+                <img src="/igo-logo-transparent-v2.png" width="44" height="44" alt="" />
+                <span>iGO Delivery</span>
+              </a>
+              <p>Operated by Bairuha Investments Private Limited</p>
+              <p>Maldives</p>
+            </section>
+            <section aria-label="Customer support">
+              <h2>Customer support</h2>
+              <a href={'tel:' + IGO_HELP_PHONE}>+960 765 4999</a>
+              <a href={'mailto:' + IGO_HELP_EMAIL}>{IGO_HELP_EMAIL}</a>
+            </section>
+            <nav aria-label="Footer links">
+              <h2>Quick links</h2>
+              <button type="button" onClick={() => openTopic('tracking')}>Track a package</button>
+              <button type="button" onClick={() => openTopic('policies')}>Partner Service Agreement</button>
+              <button type="button" onClick={onSignIn}>Account sign in</button>
+            </nav>
+          </div>
+          <p className="igo-footer-copyright">© {new Date().getFullYear()} Bairuha Investments Private Limited</p>
+        </footer>
+      )}
+      <dialog className="igo-footer-dialog" ref={dialogRef} aria-labelledby="igo-footer-dialog-title" onClose={() => setDialogTopic('')}>
+        {dialogTopic && (
+          <>
+            <div className="igo-footer-dialog-header">
+              <h2 id="igo-footer-dialog-title">{dialogTopic === 'tracking' ? 'Track a package' : 'Partner policies'}</h2>
+              <button type="button" className="secondary-btn" onClick={() => dialogRef.current?.close()}>Close</button>
+            </div>
+            {dialogTopic === 'tracking' ? (
+              <>
+                <p>Open the tracking link shared by your sender to see the latest status. If you don’t have the link, ask the sender to share it.</p>
+                <p>Still need help? <a href={'mailto:' + IGO_HELP_EMAIL}>Contact iGO support</a>.</p>
+              </>
+            ) : <PartnerServiceAgreement expanded />}
+          </>
+        )}
+      </dialog>
+    </>
+  );
 }
 
 const DISPATCH_QUEUE_PAGE = 'Dispatch & delivery queue';
@@ -2894,7 +2960,7 @@ function MainApp() {
               <section className="public-rider"><div><p className="approval-kicker">FOR RIDERS</p><h2>Interested in delivering with iGO?</h2><p>Join the rider network. Rider applications are reviewed by the iGO team.</p></div><button className="secondary-btn" type="button" onClick={() => { setDatabaseError(''); setAuthNotice(''); navigateAuthMode('register-driver'); }}>Become a rider</button></section>
             )}
           </main>
-          <footer className="public-footer"><span>© {new Date().getFullYear()} iGO Delivery</span><button type="button" onClick={() => navigateAuthMode('signin')}>Account sign in</button></footer>
+          <IgoFooter onSignIn={() => navigateAuthMode('signin')} />
         </div>
       );
     }
@@ -4219,9 +4285,7 @@ function MainApp() {
           {page === 'Packages' && (
             <div className="workspace-bottom-actions">{workspaceNavigationActions}</div>
           )}
-          <footer>
-            iGO Delivery · {databaseProfile ? 'Connected to Supabase' : 'Demo workspace'}
-          </footer>
+          <IgoFooter workspace />
         </section>
       </main>
       {page !== 'Packages' && workspaceNavigationActions}

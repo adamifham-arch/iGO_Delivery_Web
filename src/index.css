@@ -1180,10 +1180,6 @@ tbody tr:last-child td {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 65vh;
-    max-height: 65dvh;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
   }
   .package-mobile-list:focus-visible {
     outline: 2px solid #a2860c;
@@ -4355,10 +4351,6 @@ tbody tr:last-child td {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 65vh;
-    max-height: 65dvh;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
   }
   .package-mobile-list:focus-visible {
     outline: 2px solid #a2860c;

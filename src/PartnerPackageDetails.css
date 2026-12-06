@@ -61,3 +61,18 @@
 .partner-package-card:has(.partner-package-edit-card-action) .partner-package>summary{padding-bottom:42px}
 .partner-package-edit-card-action{position:absolute;right:12px;bottom:7px;z-index:2;padding:5px 10px!important;font-size:12px!important;min-height:30px!important}
 .partner-package-card:has(> .partner-package[open]) .partner-package-edit-card-action{display:none}
+
+/* Match the Admin Packages row treatment on the Partner Packages page.
+   Leave the Overview preview, night theme and row contents untouched. */
+.app[data-theme="day"] .package-page-toolbar ~ .partner-package-list > .partner-package-card {
+  background: #fff;
+}
+.app[data-theme="day"] .package-page-toolbar ~ .partner-package-list > .partner-package-card:nth-child(even) {
+  background: #f2f4f6;
+}
+.app[data-theme="day"] .package-page-toolbar ~ .partner-package-list > .partner-package-card + .partner-package-card {
+  border-top: 1px solid #eff0f2;
+}
+.app[data-theme="day"] .package-page-toolbar ~ .partner-package-list > .partner-package-card > .partner-package > summary {
+  background: transparent;
+}

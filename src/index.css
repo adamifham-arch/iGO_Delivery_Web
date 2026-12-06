@@ -9557,3 +9557,58 @@ article.driver-rate-card input[type="number"] {
   white-space: nowrap;
 }
 .accounting-workspace.financial-overview-panel .finance-metrics { margin-top: 0; }
+
+/* Partner COD uses a single tab bar, separate from the cards in each panel. */
+.partner-cod-tabs {
+  --cod-tab-text: #526071;
+  --cod-tab-selected: #222833;
+  --cod-tab-line: #d4dbe3;
+  --cod-tab-indicator: #b58b00;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--cod-tab-line);
+}
+.partner-cod-tabs > .partner-cod-tab {
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cod-tab-text);
+  font: inherit;
+  font-size: clamp(12px, 3.3vw, 15px);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+.partner-cod-tabs > .partner-cod-tab[aria-selected="true"] {
+  --cod-tab-text: var(--cod-tab-selected);
+  font-weight: 800;
+}
+.partner-cod-tabs > .partner-cod-tab[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--cod-tab-indicator);
+}
+.partner-cod-tabs > .partner-cod-tab:focus-visible {
+  outline: 2px solid var(--cod-tab-indicator);
+  outline-offset: -4px;
+}
+.app[data-theme="night"] .partner-cod-tabs {
+  --cod-tab-text: #cbd5e1;
+  --cod-tab-selected: #f8fafc;
+  --cod-tab-line: #536276;
+  --cod-tab-indicator: #facc15;
+}
+.app[data-theme="night"] .main .partner-cod-tabs[role="tablist"] > button.partner-cod-tab[role="tab"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--cod-tab-text) !important;
+}

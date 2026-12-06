@@ -4403,6 +4403,30 @@ const PARTNER_COD_TABS = [
 ];
 
 function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
+  const swipeStart = useRef(null);
+  const handleSwipeStart = event => {
+    swipeStart.current = null;
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
+    if (!(event.target instanceof Element) ||
+      event.target.closest('a, button, input, select, textarea, label, summary, [contenteditable], [role="button"]')) return;
+    // Leave screen-edge gestures and horizontally scrollable content alone.
+    if (event.clientX < 18 || event.clientX > window.innerWidth - 18) return;
+    for (let element = event.target; element && element !== event.currentTarget; element = element.parentElement) {
+      if (element.scrollWidth > element.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return;
+    }
+    swipeStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tab };
+  };
+  const handleSwipeEnd = event => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || start.pointerId !== event.pointerId || start.tab !== tab) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 55 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    const index = PARTNER_COD_TABS.findIndex(([key]) => key === tab);
+    const destination = PARTNER_COD_TABS[index + (dx < 0 ? 1 : -1)];
+    if (destination) onTabChange(destination[0]);
+  };
   const tabId = (key) => 'partner-cod-tab-' + key;
   const panelId = (key) => 'partner-cod-panel-' + key;
   const handleKeyDown = (event, index) => {
@@ -4430,7 +4454,10 @@ function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
         ))}
       </div>
       {PARTNER_COD_TABS.map(([key]) => (
-        <div key={key} id={panelId(key)} role="tabpanel" aria-labelledby={tabId(key)} hidden={tab !== key} tabIndex={0}>
+        <div key={key} id={panelId(key)} role="tabpanel" className="partner-cod-swipe-panel"
+          aria-labelledby={tabId(key)} hidden={tab !== key} tabIndex={0}
+          onPointerDown={handleSwipeStart} onPointerUp={handleSwipeEnd}
+          onPointerCancel={() => { swipeStart.current = null; }}>
           {key === 'balance' ? (canUseBalance
             ? <CodSettlementManagement workspace="Partner" compactPartner />
             : <p className="muted">Sign in to request a transfer or apply COD to an invoice.</p>)

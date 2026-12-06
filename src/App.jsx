@@ -2833,7 +2833,8 @@ function MainApp({ workspaceRootRef }) {
   // Only the current partner's explicit COD permission enables COD UI.
   const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
   const isPartnerCodPage = workspace === 'Partner' && page === 'COD Collections' && partnerHasCodAccess;
-  const compactWorkspaceHeading = isPartnerCodPage || ['User Management', 'Packages'].includes(page);
+  const isFinanceOverviewPage = workspace === 'Finance' && page === 'Financial Overview' && databaseProfile?.role === 'admin';
+  const compactWorkspaceHeading = isFinanceOverviewPage || isPartnerCodPage || ['User Management', 'Packages'].includes(page);
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
   const canAdministerFinance = isSuperadmin || databaseProfile?.financeAdmin === true;
@@ -3337,8 +3338,8 @@ function MainApp({ workspaceRootRef }) {
               ? 'DRIVER WORKSPACE'
               : 'PARTNER WORKSPACE'}
           </div>}
-          <h1 id="workspace-page-heading" tabIndex={-1} style={compactWorkspaceHeading ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' && workspace === 'Admin' ? 'Add Package for a Partner' : page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
-          <p className="subtitle" style={compactWorkspaceHeading ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
+          <h1 id="workspace-page-heading" tabIndex={-1} style={compactWorkspaceHeading ? { fontSize: 'clamp(24px, 2.5vw, 30px)', margin: isFinanceOverviewPage ? '3px 0 8px' : '3px 0 0', letterSpacing: '-0.8px' } : undefined}>{page === 'Register Package' && workspace === 'Admin' ? 'Add Package for a Partner' : page === 'Register Package' ? 'Register a package' : page === 'Staff Operations' ? 'Delivery Management Room' : page}</h1>
+          {!isFinanceOverviewPage && <p className="subtitle" style={compactWorkspaceHeading ? { margin: '2px 0 8px', fontSize: 12, lineHeight: 1.2 } : undefined}>
             {isPartnerCodPage ? 'Cash collected for your orders. Delivery fees are separate.'
               : workspace === 'Finance' ? 'Accounts, payments and financial controls.' : workspace === 'Admin'
               ? 'Admin workspace.'
@@ -3349,7 +3350,7 @@ function MainApp({ workspaceRootRef }) {
               : workspace === 'Staff'
               ? page === 'Finance Management' ? 'Payment requests, approvals, and payouts.' : 'Tools depend on your assigned staff role.'
               : 'Packages and payments.'}
-          </p>
+          </p>}
 
           {notice && <div className="notice">{notice}</div>}
 

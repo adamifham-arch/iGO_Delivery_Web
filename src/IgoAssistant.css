@@ -53,7 +53,6 @@ body.igo-ai-open .igo-back-to-top {
 }
 .igo-ai-workspace-container { pointer-events: none; }
 .igo-ai-workspace-container :is(.igo-ai-panel, .igo-ai-launcher) { pointer-events: auto; }
-.igo-ai-workspace-container .igo-ai-launcher[data-igo-ai-no-clearance] { visibility: hidden; }
 .igo-ai-launcher-draggable {
   touch-action: none;
   user-select: none;

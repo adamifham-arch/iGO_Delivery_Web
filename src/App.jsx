@@ -3928,6 +3928,9 @@ function MainApp({ workspaceRootRef }) {
                         {Object.entries(packageSizeLabels).filter(([size])=>Number(partnerDeliveryPricing.packageSizeRates?.[size])>0).map(([size,label])=><option key={size} value={size}>{label} · MVR {partnerDeliveryPricing.packageSizeRates[size]}</option>)}
                       </select>
                     </label>}
+                    <label className="full-width">Package description
+                      <input name="item" value={form.item} onChange={updateForm} placeholder="e.g. Clothing order" />
+                    </label>
                     {partnerDeliveryPricing.codEnabled && <div className="full-width">
                       <label style={{display:'flex',alignItems:'center',gap:8,flexDirection:'row',justifyContent:'flex-start'}}><input style={{width:18,height:18,minHeight:0,margin:0,flex:'0 0 auto'}} type="checkbox" checked={Boolean(form.codRequested)} onChange={event=>setForm(current=>({...current,codRequested:event.target.checked,codAmount:event.target.checked?current.codAmount:''}))}/>Cash on delivery</label>
                       {form.codRequested&&<label>COD amount (MVR) *<input name="codAmount" type="number" min="0.01" max="999999" step="0.01" inputMode="decimal" required value={form.codAmount} onChange={updateForm} placeholder="Customer pays"/></label>}
@@ -3942,7 +3945,6 @@ function MainApp({ workspaceRootRef }) {
                         }}>Boat delivery</button>}
                         {form.area==='Boat' ? <><label>Boat location<input name="boatLocation" value={form.boatLocation} onChange={updateForm} placeholder="Harbour or jetty"/></label><label>Departure time<input type="time" name="departureTime" value={form.departureTime} onChange={updateForm}/></label></> : <label>Nearby landmark<input name="landmark" value={form.landmark} onChange={updateForm} placeholder="Nearby landmark"/></label>}
                         <label>Partner tracking reference<input name="trackingReference" value={form.trackingReference} onChange={updateForm} placeholder="Auto-generated if configured"/></label>
-                        <label>Package description<input name="item" value={form.item} onChange={updateForm} placeholder="e.g. Clothing order"/></label>
                       </div>
                     </details>
                     <div className="full-width" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,padding:'8px 0'}}><span>Delivery fee</span><strong>{Number(form.fee) > 0 ? 'MVR '+Number(form.fee).toFixed(2) : partnerDeliveryPricing.pricingMode === 'route_matrix' ? (form.area && form.routeFrom ? 'Rate not set for this route' : 'Enter address and choose origin') : partnerDeliveryPricing.pricingMode === 'package_size' ? (form.packageSize ? 'Rate not set' : 'Choose a package size') : 'Calculated automatically'}</strong></div>

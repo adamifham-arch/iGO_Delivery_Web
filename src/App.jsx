@@ -1352,6 +1352,9 @@ function MainApp({ workspaceRootRef }) {
       // Re-running activateSession for those events would reset a superadmin's
       // selected linked workspace back to the account's default Admin workspace.
       if (!['SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED', 'USER_DELETED'].includes(event)) return;
+      // Supabase can re-emit SIGNED_IN for the session already open (e.g. on focus).
+      // Package/finance polling handles resume; don't bootstrap the page again.
+      if (event === 'SIGNED_IN' && session?.user?.id && activeUserIdRef.current === session.user.id) return;
       void activateSession(session);
     });
     return () => {
@@ -1769,12 +1772,23 @@ function MainApp({ workspaceRootRef }) {
           try {
             const pricing = await loadPartnerDeliveryPricing(partnerId);
             if (active) setPartnerDeliveryPricing(pricing);
-          } catch {
-            if (active) setPartnerDeliveryPricing(current => ({ ...current, codEnabled: false }));
+          } catch (error) {
+            // Keep an already open view on transient errors. A successful response
+            // with no partner/COD access still disables it, as does an access denial.
+            if (active && isWorkspaceAccessError(error)) setPartnerDeliveryPricing(current => ({ ...current, codEnabled: false }));
           }
         }
+        if (workspace === 'Partner' && !partnerId) {
+          if (active) {
+            setPackages([]);
+            setInvoicedPackageIds([]);
+            setPartnerInvoiceSnapshot(null);
+            window.dispatchEvent(new Event('igo-live-data-refreshed'));
+          }
+          return;
+        }
         const driverId = databaseProfile?.role === 'admin' && workspace === 'Driver' ? await getCurrentDriverId() : null;
-        const rows = databaseProfile?.role === 'admin' && workspace === 'Partner' && !partnerId ? [] : await loadPackages({ partnerId: partnerId || undefined, driverId: driverId || undefined });
+        const rows = await loadPackages({ partnerId: partnerId || undefined, driverId: driverId || undefined });
         if (active) setPackages(rows);
         try {
           if (workspace === 'Admin' || workspace === 'Partner' || (workspace === 'Finance' && databaseProfile?.role === 'admin')) { const finance = await loadFinanceRecords({ workspace: workspace === 'Finance' ? 'Admin' : workspace, partnerId: partnerId || undefined });
@@ -1784,7 +1798,12 @@ function MainApp({ workspaceRootRef }) {
           }
         } } catch {}
       } catch (error) {
-        if (active) setDatabaseError(error.message || 'Could not refresh iGO records.');
+        if (active) {
+          if (workspace === 'Partner' && isWorkspaceAccessError(error)) {
+            setPartnerDeliveryPricing(current => ({ ...current, codEnabled: false }));
+          }
+          setDatabaseError(error.message || 'Could not refresh iGO records.');
+        }
       } finally { refreshing = false; }
     };
     const refreshOnResume = () => { if (document.visibilityState === 'visible') void refresh(); };
@@ -4337,7 +4356,7 @@ function MainApp({ workspaceRootRef }) {
 
           {isPartnerInvoicesPage && (
             <SectionErrorBoundary>
-              <FinanceManagement packages={packages} workspace="Partner" liveMode={Boolean(databaseProfile)}
+              <FinanceManagement key={JSON.stringify([databaseUser?.id, linkedPartnerProfile?.id])} packages={packages} workspace="Partner" liveMode={Boolean(databaseProfile)}
                 mode="invoices" showCod={partnerHasCodAccess}
                 partnerInvoiceTab={partnerInvoiceTab} onPartnerInvoiceTabChange={setPartnerInvoiceTab}
                 partnerInvoiceSummary={invoiceOverviewContent}
@@ -7863,6 +7882,11 @@ const PARTNER_INVOICE_TABS = [
   ['summary', 'Summary'], ['invoices', 'Invoices'], ['payments', 'Payments'],
 ];
 
+function isWorkspaceAccessError(error) {
+  return [401, 403].includes(Number(error?.status)) ||
+    ['42501', 'PGRST301', 'PGRST302', 'PGRST303'].includes(error?.code);
+}
+
 function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading, sectionOnly, invoiceFilter, staffUser, staffProfile,
   partnerInvoiceTab, onPartnerInvoiceTabChange, partnerInvoiceSummary, partnerInvoicePaymentExtra }) {
   const staffRoles = staffProfile?.staffAssignments || [];
@@ -8013,12 +8037,35 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   const [paymentReviewDrafts, setPaymentReviewDrafts] = useState({});
   const [paymentReviewBusyId, setPaymentReviewBusyId] = useState('');
   const [paymentReviewFeedback, setPaymentReviewFeedback] = useState(null);
+  const financeRefresh = useRef({ request: 0, partnerId: null, hasSnapshot: false });
   const refreshDatabaseFinance = async (notifyRoot = false) => {
     if (!liveMode) return;
+    const state = financeRefresh.current;
+    const request = ++state.request;
+    const isCurrent = () => financeRefresh.current === state && request === state.request;
+    const clearPartnerState = () => {
+      state.hasSnapshot = false;
+      setBilling((current) => ({ ...current, invoices: [], payments: [], partnerCredits: {}, codInvoiceAllocations: [],
+        transferAccountName: '', transferAccountNumber: '' }));
+      setViewingInvoiceId(null);
+      setDrafts({});
+    };
     try {
-      if (workspace === 'Partner') setBilling((current) => ({ ...current, invoices: [], payments: [], partnerCredits: {} }));
       const partnerId = workspace === 'Partner' ? await getCurrentPartnerIdOptional() : undefined;
-      const records = await loadFinanceRecords({ workspace, partnerId: partnerId || undefined });
+      if (!isCurrent()) return;
+      if (workspace === 'Partner') {
+        if (state.partnerId && state.partnerId !== partnerId) clearPartnerState();
+        state.partnerId = partnerId;
+        if (!partnerId) {
+          setDatabaseFinanceError('No approved partner is linked to this workspace.');
+          return;
+        }
+      }
+      // Don't replace the current list with a loading/empty snapshot. That
+      // temporarily clamps pagination to page one and unmounts the slip form.
+      const records = await loadFinanceRecords({ workspace, partnerId });
+      if (!isCurrent()) return;
+      state.hasSnapshot = true;
       setBilling((current) => ({
         ...current,
         invoices: records.invoices,
@@ -8035,7 +8082,14 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
       setDatabaseFinanceError('');
       if (notifyRoot) window.dispatchEvent(new Event('igo-live-finance-updated'));
     } catch (error) {
-      setBilling((current) => ({ ...current, invoices: [], payments: [], expenses: [] }));
+      if (!isCurrent()) return;
+      const retainPartnerSnapshot = workspace === 'Partner' && state.hasSnapshot && !isWorkspaceAccessError(error);
+      if (retainPartnerSnapshot) {
+        setDatabaseFinanceError('Couldn’t refresh invoices. Showing the last loaded details.');
+        return;
+      }
+      if (workspace === 'Partner') clearPartnerState();
+      else setBilling((current) => ({ ...current, invoices: [], payments: [], expenses: [] }));
       setPaymentAccountId(null);
       setWithdrawalRequests([]);
       setDatabaseFinanceReady(false);
@@ -8044,10 +8098,14 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
   };
   useEffect(() => {
     if (liveMode) {
+      financeRefresh.current = { request: 0, partnerId: null, hasSnapshot: false };
       void refreshDatabaseFinance();
       const sync = () => void refreshDatabaseFinance();
       window.addEventListener('igo-live-data-refreshed', sync);
-      return () => window.removeEventListener('igo-live-data-refreshed', sync);
+      return () => {
+        financeRefresh.current = { request: 0, partnerId: null, hasSnapshot: false };
+        window.removeEventListener('igo-live-data-refreshed', sync);
+      };
     }
     const sync = () => setWithdrawalRequests(readDriverWithdrawalRequests());
     window.addEventListener('igo-driver-withdrawals-updated', sync);
@@ -8076,7 +8134,10 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     saveDriverWithdrawalRequests(next);
     setWithdrawalRequests(next);
   };
-  const [viewingInvoice, setViewingInvoice] = useState(null);
+  const [viewingInvoiceId, setViewingInvoiceId] = useState(null);
+  const invoiceViewKey = invoice => invoice.dbId || invoice.id;
+  const viewingInvoice = viewingInvoiceId ? billing.invoices.find(invoice => invoiceViewKey(invoice) === viewingInvoiceId) : null;
+  const setViewingInvoice = invoice => setViewingInvoiceId(invoice ? invoiceViewKey(invoice) : null);
   const [selectedPaymentInvoiceId, setSelectedPaymentInvoiceId] = useState('');
   const [drafts, setDrafts] = useState({});
   const [notice, setNotice] = useState('');
@@ -8955,9 +9016,12 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
         {partnerInvoicePaymentExtra}
       </section>;
     };
-    return <PartnerWorkspaceTabs idPrefix="partner-invoice" label="Invoices and payments sections"
-      tabs={PARTNER_INVOICE_TABS} tab={partnerInvoiceTab || 'summary'}
-      onTabChange={onPartnerInvoiceTabChange || (() => {})} renderPanel={renderPartnerInvoicePanel} />;
+    return <>
+      <PartnerWorkspaceTabs idPrefix="partner-invoice" label="Invoices and payments sections"
+        tabs={PARTNER_INVOICE_TABS} tab={partnerInvoiceTab || 'summary'}
+        onTabChange={onPartnerInvoiceTabChange || (() => {})} renderPanel={renderPartnerInvoicePanel} />
+      {liveMode && databaseFinanceError && <p role="status" className="notice">{databaseFinanceError}</p>}
+    </>;
   }
   const pendingPayments = billing.payments.filter(
     (payment) => payment.status === 'pending_verification'

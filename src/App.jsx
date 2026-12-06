@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
+import WorkspaceGoToTop from './WorkspaceGoToTop';
 import { packagesForWorkspace } from './workspacePackages';
 import HistoricalInvoiceForm from './HistoricalInvoiceForm';
 import './PartnerPackageDetails.css';
@@ -3018,22 +3019,12 @@ function MainApp({ workspaceRootRef }) {
     );
   }
 
-  const scrollToWorkspaceTop = () => {
-    document.querySelector('.app > .main')?.scrollTo({ top: 0, behavior: 'smooth' });
-    document.querySelector('.app > .main > .content')?.scrollTo({ top: 0, behavior: 'smooth' });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
   const workspaceNavigationActions = (
     <div className="workspace-page-actions">
       {navigation.history.length > 0 && (
         <button type="button" className="secondary-btn" onClick={goBack}
           aria-label={`Go back to ${navigation.history[navigation.history.length - 1].page}`}>
           <span aria-hidden="true">←</span> Back
-        </button>
-      )}
-      {workspace !== 'Finance' && (
-        <button type="button" className="secondary-btn workspace-go-to-top" onClick={scrollToWorkspaceTop}>
-          <span aria-hidden="true">↑</span> Go to top
         </button>
       )}
     </div>
@@ -4256,6 +4247,7 @@ function MainApp({ workspaceRootRef }) {
           <IgoFooter workspace />
         </section>
       </main>
+      {workspace !== 'Finance' && <WorkspaceGoToTop key={workspace + ':' + page} />}
     </div>
   );
 }

@@ -104,6 +104,7 @@ const deliveryRates = {
 const getDeliveryFee = (destination) =>
   deliveryRates[partnerOperatingLocation]?.[destination] ?? 35;
 const packageSizeLabels = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large' };
+const bulkSampleMarker = 'SAMPLE - DO NOT IMPORT';
 const PARTNER_SERVICE_AGREEMENT_VERSION = '2026-11-19-v1';
 function PartnerServiceAgreement({ expanded = false } = {}) {
   return (
@@ -2237,11 +2238,12 @@ function MainApp({ workspaceRootRef }) {
   }
 
   function downloadBulkTemplate() {
+    const mode = partnerDeliveryPricing.pricingMode;
     const headers = [
       'Customer name',
       'Phone number',
       'Destination',
-      'Origin location',
+      ...(mode === 'route_matrix' ? ['Origin location'] : []),
       'Delivery address',
       'Nearby landmark',
       'Boat name',
@@ -2250,14 +2252,32 @@ function MainApp({ workspaceRootRef }) {
       'Delivery instructions',
       'Package description',
       'Partner tracking reference',
+      ...(mode === 'package_size' ? ['Package size'] : []),
+      'Template row',
     ];
-    const blob = new Blob([headers.join(',') + '\r\n'], {
+    const sampleSize = mode === 'package_size'
+      ? Object.keys(packageSizeLabels).find(size => getCurrentDeliveryFee('Malé', size)) || ''
+      : '';
+    const sample = {
+      'Customer name': bulkSampleMarker,
+      'Phone number': '7000000',
+      Destination: 'Malé',
+      'Origin location': mode === 'route_matrix' ? 'Malé' : '',
+      'Delivery address': 'Example Building, Sample Street, Malé',
+      'Package description': 'Example clothing order',
+      'Package size': sampleSize,
+      'Template row': bulkSampleMarker,
+    };
+    const quote = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+    const csv = [headers, headers.map(header => sample[header])].map(row => row.map(quote).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv + '\r\n'], {
       type: 'text/csv;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'igo-bulk-packages-template.csv';
+    const templateType = { package_size: 'package-size', route_matrix: 'directional-rates', agreed_flat: 'flat-rate' }[mode] || 'standard-rates';
+    link.download = 'igo-bulk-packages-' + templateType + '-template.csv';
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -2287,17 +2307,38 @@ function MainApp({ workspaceRootRef }) {
         column('Boat name') < 0
       )
         throw new Error('Include Delivery address and/or Boat name columns.');
+      const sizePriced = partnerDeliveryPricing.pricingMode === 'package_size';
+      if (sizePriced && column('Package size') < 0)
+        throw new Error('Include a Package size column. Download the latest template for an example.');
+      if (partnerDeliveryPricing.pricingMode === 'route_matrix' && column('Origin location') < 0)
+        throw new Error('Include an Origin location column. Download the directional-rates template for an example.');
+      const allowedDestinations = sizePriced ? [...ROUTE_PRICING_AREAS, 'Hulhumalé'] : ROUTE_PRICING_AREAS;
+      const canonicalArea = (value, options) => options.find(option => normalizeMessageText(option) === normalizeMessageText(value)) || '';
       const validRows = [];
       let skipped = 0;
+      let samplesSkipped = 0;
+      let rateErrors = 0;
       for (const cells of rows.slice(1)) {
         if (!cells.some((value) => value.trim())) continue;
         const cell = (name) => (cells[column(name)] || '').trim();
-        const area = cell('Destination');
+        if (cell('Template row').toUpperCase() === bulkSampleMarker || cell('Customer name').toUpperCase() === bulkSampleMarker) {
+          samplesSkipped += 1;
+          continue;
+        }
+        const destination = canonicalArea(cell('Destination'), allowedDestinations);
+        const area = sizePriced && destination.startsWith('Hulhumalé Phase') ? 'Hulhumalé' : destination;
+        const sizeValue = cell('Package size').toLowerCase();
+        const packageSize = sizePriced
+          ? Object.keys(packageSizeLabels).find(size => size.toLowerCase() === sizeValue || packageSizeLabels[size].toLowerCase() === sizeValue) || ''
+          : '';
         const entry = {
           customer: cell('Customer name'),
           phone: normalizeCustomerPhone(cell('Phone number')),
           area,
-          routeFrom: cell('Origin location'),
+          routeFrom: partnerDeliveryPricing.pricingMode === 'route_matrix'
+            ? canonicalArea(cell('Origin location'), ROUTE_PRICING_AREAS)
+            : cell('Origin location'),
+          ...(sizePriced ? { packageSize } : {}),
           address:
             cell('Delivery address') || cell('Delivery address / boat name'),
           boatName:
@@ -2313,26 +2354,37 @@ function MainApp({ workspaceRootRef }) {
         Object.assign(entry, deliveryDetails(entry));
         if (
           packageContactError(entry) ||
-          (partnerDeliveryPricing.pricingMode === 'route_matrix' && (!entry.routeFrom || !getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom))) ||
           !(area === 'Boat' ? entry.boatName : entry.address) ||
-          !['Malé', 'Hulhumalé Phase 1', 'Hulhumalé Phase 2', 'Boat'].includes(
-            area
-          ) ||
+          !area ||
           !validDepartureTime(entry.departureTime)
         ) {
           skipped += 1;
           continue;
         }
-        validRows.push(entry);
+        const fee = getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom);
+        if (!Number.isFinite(fee) || fee <= 0) {
+          rateErrors += 1;
+          continue;
+        }
+        validRows.push({ ...entry, fee });
       }
-      if (!validRows.length)
+      const sampleNotice = samplesSkipped ? ' Sample row ignored.' : '';
+      const rateNotice = rateErrors
+        ? ' ' + rateErrors + ' row(s) skipped: ' + (sizePriced ? 'use a package size with an active rate.' : 'check the delivery rate for the route.')
+        : '';
+      if (!validRows.length) {
+        if (samplesSkipped && !skipped && !rateErrors) {
+          setBulkNotice('Sample row ignored. Add your own package rows before uploading.');
+          return;
+        }
+        if (!skipped && rateErrors) throw new Error('No packages added.' + sampleNotice + rateNotice);
         throw new Error(
-          'No valid rows. Land deliveries need a name or phone; boat deliveries need both and a boat name. Check the address and departure time.'
+          'No valid rows. Land deliveries need a name or phone; boat deliveries need both and a boat name. Check the address and departure time.' + sampleNotice + rateNotice
         );
+      }
       const added = validRows.map((entry, index) => ({
           ...entry,
           id: 'IGO-' + (1001 + packages.length + index),
-          fee: getCurrentDeliveryFee(entry.area, entry.packageSize, entry.routeFrom),
           status: 'Pending',
         }));
       if (supabaseConfigured) {
@@ -2343,7 +2395,7 @@ function MainApp({ workspaceRootRef }) {
       } else setPackages((current) => [...added, ...current]);
       setBulkNotice(
         validRows.length +
-          ' package(s) added.' +
+          ' package(s) added.' + sampleNotice + rateNotice +
           (skipped
             ? ' ' +
               skipped +
@@ -3981,13 +4033,14 @@ function MainApp({ workspaceRootRef }) {
                       <h3>Add packages in bulk</h3>
                       <p>
                         Download the template, fill in one row per package in
-                        Excel, then save it as CSV and upload it here. For Boat,
+                        Excel, then save it as CSV and upload it here. Add your rows below the sample; the marked sample row is ignored. For Boat,
                         fill Boat name; location and departure time are
                         optional. For other destinations, fill Delivery address;
                         Nearby landmark is optional. Use HH:MM or AM/PM for
                         departure times. Fees are calculated automatically.
                       </p>
                     </div>
+                    {partnerDeliveryPricing.pricingMode === 'package_size' && <p className="muted">Include a Package size with an active rate, such as Small (S), Medium (M), Large (L), or Extra large (XL).</p>}
                     {partnerDeliveryPricing.pricingMode === 'route_matrix' && <p className="muted">For directional pricing, include an Origin location column using Malé, Hulhumalé Phase 1, Hulhumalé Phase 2, or Boat.</p>}
                   <div className="bulk-upload-actions">
                       <button

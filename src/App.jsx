@@ -3912,11 +3912,11 @@ function MainApp({ workspaceRootRef }) {
                       <select name="area" aria-label="Delivery location" value={form.area} onChange={updateForm} required style={{width:'auto',maxWidth:'100%',minHeight:34,padding:'5px 10px',fontSize:13}}>
                         <option value="">Confirm area</option><option>Malé</option>
                         {partnerDeliveryPricing.pricingMode === 'package_size' ? <option>Hulhumalé</option> : <><option>Hulhumalé Phase 1</option><option>Hulhumalé Phase 2</option></>}
-                        <option>Boat</option>
+                        {(partnerDeliveryPricing.pricingMode !== 'package_size' || form.area === 'Boat') && <option>Boat</option>}
                       </select>
                     </div> : <div className="full-width" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
                       <small className="muted">Location is detected from the address.</small>
-                      <button type="button" className="secondary-btn" style={{padding:'5px 10px',fontSize:12}} onClick={()=>updateForm({target:{name:'area',value:'Boat'}})}>Boat delivery</button>
+                      {partnerDeliveryPricing.pricingMode !== 'package_size' && <button type="button" className="secondary-btn" style={{padding:'5px 10px',fontSize:12}} onClick={()=>updateForm({target:{name:'area',value:'Boat'}})}>Boat delivery</button>}
                     </div>}
                     {partnerDeliveryPricing.pricingMode === 'route_matrix' && <label className="full-width">From location *<select name="routeFrom" value={form.routeFrom} onChange={updateForm} required><option value="">Choose origin</option>{ROUTE_PRICING_AREAS.map((area) => <option key={area}>{area}</option>)}</select></label>}
                     <label className="full-width">Delivery instructions
@@ -3935,6 +3935,11 @@ function MainApp({ workspaceRootRef }) {
                     <details className="full-width" style={{borderTop:'1px solid #e5e7eb',paddingTop:8}}>
                       <summary style={{cursor:'pointer',fontSize:13}}>Additional details (optional)</summary>
                       <div style={{display:'grid',gap:10,marginTop:10}}>
+                        {partnerDeliveryPricing.pricingMode === 'package_size' && form.area !== 'Boat' && <button type="button" className="secondary-btn" style={{justifySelf:'start'}} onClick={event => {
+                          const packageForm = event.currentTarget.form;
+                          updateForm({target:{name:'area',value:'Boat'}});
+                          window.requestAnimationFrame(() => packageForm?.elements.namedItem('boatName')?.focus());
+                        }}>Boat delivery</button>}
                         {form.area==='Boat' ? <><label>Boat location<input name="boatLocation" value={form.boatLocation} onChange={updateForm} placeholder="Harbour or jetty"/></label><label>Departure time<input type="time" name="departureTime" value={form.departureTime} onChange={updateForm}/></label></> : <label>Nearby landmark<input name="landmark" value={form.landmark} onChange={updateForm} placeholder="Nearby landmark"/></label>}
                         <label>Partner tracking reference<input name="trackingReference" value={form.trackingReference} onChange={updateForm} placeholder="Auto-generated if configured"/></label>
                         <label>Package description<input name="item" value={form.item} onChange={updateForm} placeholder="e.g. Clothing order"/></label>

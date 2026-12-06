@@ -61,3 +61,17 @@ body.igo-ai-open .igo-back-to-top {
 }
 .igo-ai-launcher-draggable > span { pointer-events: none; }
 .igo-ai-launcher-draggable:active { cursor: grabbing; }
+
+.igo-ai-chat-nav{display:flex;gap:4px;padding:0 10px;border-bottom:1px solid #e1e7e2;background:#fff}
+.igo-ai-chat-nav button,.igo-ai-saved-list button{font:inherit;font-size:13px;color:#17221b;cursor:pointer}
+.igo-ai-chat-nav button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 8px}
+.igo-ai-chat-nav button[aria-pressed="true"]{border-bottom-color:#967300;font-weight:750}
+.igo-ai-chat-nav .igo-ai-new-chat{margin-left:auto}
+.igo-ai-storage-note{margin:0;padding:5px 10px;background:#fff;color:#49554b;font-size:11px;line-height:1.35}
+.igo-ai-saved-list p{margin:0;font-size:13px}
+.igo-ai-saved-list button{background:#fff;border:1px solid #dce4de;border-radius:8px;padding:8px}
+.igo-ai-saved-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.igo-ai-saved-row p{width:100%}
+.igo-ai-saved-open{flex:1;min-width:0;text-align:left;display:grid;gap:3px;overflow-wrap:anywhere}
+.igo-ai-saved-open small{color:#526156}
+.igo-ai-chat-nav button:disabled,.igo-ai-saved-list button:disabled{opacity:.55;cursor:default}

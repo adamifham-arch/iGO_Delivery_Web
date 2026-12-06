@@ -4423,33 +4423,66 @@ const PARTNER_COD_TABS = [
 ];
 
 function PartnerWorkspaceTabs({ idPrefix, label, tabs, tab, onTabChange, renderPanel }) {
-  const swipeStart = useRef(null);
-  const skipSwipeClick = useRef(false);
-  const handleSwipeStart = event => {
-    swipeStart.current = null;
-    skipSwipeClick.current = false;
-    if (event.pointerType !== 'touch' || !event.isPrimary) return;
-    if (!(event.target instanceof Element) ||
-      event.target.closest('a, button:not(.stat-action), input, select, textarea, label, summary, [contenteditable], [role="button"]')) return;
-    // Leave screen-edge gestures and horizontally scrollable content alone.
-    if (event.clientX < 18 || event.clientX > window.innerWidth - 18) return;
-    for (let element = event.target; element && element !== event.currentTarget; element = element.parentElement) {
-      if (element.scrollWidth > element.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return;
-    }
-    swipeStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tab };
-  };
-  const handleSwipeEnd = event => {
-    const start = swipeStart.current;
-    swipeStart.current = null;
-    if (!start || start.pointerId !== event.pointerId || start.tab !== tab) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (Math.abs(dx) < 55 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
-    if (event.target.closest?.('button.stat-action')) skipSwipeClick.current = true;
-    const index = tabs.findIndex(([key]) => key === tab);
-    const destination = tabs[index + (dx < 0 ? 1 : -1)];
-    if (destination) onTabChange(destination[0]);
-  };
+  const tabListRef = useRef(null);
+  const suppressClickUntil = useRef(0);
+  useEffect(() => {
+    const surface = tabListRef.current?.closest('.main');
+    if (!surface) return undefined;
+    let start = null;
+    const begin = event => {
+      start = null;
+      suppressClickUntil.current = 0;
+      if (event.pointerType !== 'touch' || !event.isPrimary || !(event.target instanceof Element)) return;
+      const target = event.target;
+      if (target.closest('.topbar, [role="dialog"], dialog, [contenteditable], input[type="range"], input[type="file"]')) return;
+      if (event.clientX < 18 || event.clientX > window.innerWidth - 18) return;
+      // A table or other horizontal scroller keeps its own native gesture.
+      for (let element = target; element && element !== surface; element = element.parentElement) {
+        if (element.scrollWidth > element.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return;
+      }
+      const field = target.closest('input, textarea');
+      if (field && document.activeElement === field && field.selectionStart !== field.selectionEnd) return;
+      start = {
+        id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now(),
+        field, control: Boolean(target.closest('input, textarea, select, summary, button, a, label, [role="button"]')),
+      };
+    };
+    const finish = event => {
+      const gesture = start;
+      start = null;
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      // Use a stronger threshold on controls, leaving taps and short selection drags alone.
+      if (Math.abs(dx) < (gesture.control ? 76 : 55) ||
+          Math.abs(dx) <= Math.abs(dy) * (gesture.control ? 1.7 : 1.5)) return;
+      if (gesture.field && (performance.now() - gesture.time > 750 ||
+          (document.activeElement === gesture.field && gesture.field.selectionStart !== gesture.field.selectionEnd))) return;
+      const index = tabs.findIndex(([key]) => key === tab);
+      if (index < 0) return;
+      suppressClickUntil.current = performance.now() + 500;
+      const destination = tabs[index + (dx < 0 ? 1 : -1)];
+      if (destination) onTabChange(destination[0]);
+    };
+    const cancel = () => { start = null; };
+    const avoidSwipeClick = event => {
+      if (!event.detail || performance.now() >= suppressClickUntil.current) return;
+      suppressClickUntil.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    surface.addEventListener('pointerdown', begin, true);
+    surface.addEventListener('pointerup', finish, true);
+    surface.addEventListener('pointercancel', cancel, true);
+    surface.addEventListener('click', avoidSwipeClick, true);
+    return () => {
+      surface.removeEventListener('pointerdown', begin, true);
+      surface.removeEventListener('pointerup', finish, true);
+      surface.removeEventListener('pointercancel', cancel, true);
+      surface.removeEventListener('click', avoidSwipeClick, true);
+    };
+  }, [tab, tabs, onTabChange]);
   const tabId = (key) => idPrefix + '-tab-' + key;
   const panelId = (key) => idPrefix + '-panel-' + key;
   const handleKeyDown = (event, index) => {
@@ -4466,7 +4499,7 @@ function PartnerWorkspaceTabs({ idPrefix, label, tabs, tab, onTabChange, renderP
   };
   return (
     <>
-      <div className="partner-cod-tabs" role="tablist" aria-label={label}>
+      <div ref={tabListRef} className="partner-cod-tabs" role="tablist" aria-label={label}>
         {tabs.map(([key, label], index) => (
           <button key={key} type="button" role="tab" id={tabId(key)}
             aria-selected={tab === key} aria-controls={panelId(key)} tabIndex={tab === key ? 0 : -1}
@@ -4477,16 +4510,8 @@ function PartnerWorkspaceTabs({ idPrefix, label, tabs, tab, onTabChange, renderP
         ))}
       </div>
       {tabs.map(([key]) => (
-        <div key={key} id={panelId(key)} role="tabpanel" className="partner-cod-swipe-panel"
-          aria-labelledby={tabId(key)} hidden={tab !== key} tabIndex={0}
-          onPointerDown={handleSwipeStart} onPointerUp={handleSwipeEnd}
-          onPointerCancel={() => { swipeStart.current = null; }}
-          onClickCapture={event => {
-            if (!skipSwipeClick.current || event.detail === 0) return;
-            skipSwipeClick.current = false;
-            event.preventDefault();
-            event.stopPropagation();
-          }}>
+        <div key={key} id={panelId(key)} role="tabpanel"
+          aria-labelledby={tabId(key)} hidden={tab !== key} tabIndex={0}>
           {renderPanel(key)}
         </div>
       ))}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { createPackages, getCurrentPartnerId, loadAiAssistantVisibility, loadPartnerDeliveryPricing } from './igoDatabase';
 import { useFloatingAssistant } from './useFloatingAssistant';
+import { appendChatTurn, deleteChatHistory, listChatHistory, openChatHistory, restoredChatMessages } from './igoChatHistory';
 import './IgoAssistant.css';
 
 const areas = ['Malé', 'Hulhumalé Phase 1', 'Hulhumalé Phase 2', 'Boat'];
@@ -36,6 +37,23 @@ export default function IgoAssistant({ workspaceRoot }) {
   const [open, setOpen] = useState(false);
   const [workspace, setWorkspace] = useState('Public');
   const [messages, setMessages] = useState(emptyMessages);
+  const [accountId, setAccountId] = useState(null);
+  const [chatId, setChatId] = useState(null);
+  const [savedTurns, setSavedTurns] = useState(0);
+  const [historyView, setHistoryView] = useState(false);
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyNext, setHistoryNext] = useState(null);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyNotice, setHistoryNotice] = useState('');
+  const [deleteCandidate, setDeleteCandidate] = useState(null);
+  const historyOperation = useRef(null);
+  const accountRef = useRef(null);
+  function resetHistoryState() {
+    historyOperation.current = null;
+    setChatId(null); setSavedTurns(0); setHistoryView(false); setHistoryRows([]); setHistoryNext(null);
+    setHistoryBusy(false); setHistoryError(''); setHistoryNotice(''); setDeleteCandidate(null);
+  }
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingPackages, setPendingPackages] = useState([]);
@@ -54,6 +72,7 @@ export default function IgoAssistant({ workspaceRoot }) {
     const next=currentWorkspace();
     if (scopeRef.current !== next) {
       scopeRef.current=next; scopeVersion.current++;
+      resetHistoryState();
       setMessages(emptyMessages); setPendingPackages([]); setDraft(''); setError(''); setLastCreated([]); setPartnerPricing(null); setDraftPartnerId(null);
     }
     setWorkspace(next);
@@ -108,15 +127,14 @@ export default function IgoAssistant({ workspaceRoot }) {
   // A shared browser must not expose one account's previous chat after logout/login.
   useEffect(() => {
     if (!supabase) return undefined;
-    let accountId = null;
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) accountId = data?.session?.user?.id || null;
-    }).catch(() => {});
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
+    let sawAuthEvent = false;
+    function updateAccount(session) {
       const nextId = session?.user?.id || null;
-      if (accountId !== nextId) {
+      if (accountRef.current !== nextId) {
+        accountRef.current = nextId;
+        setAccountId(nextId);
+        resetHistoryState();
         scopeVersion.current++;
         scopeRef.current = 'Public';
         setMessages(emptyMessages);
@@ -128,7 +146,14 @@ export default function IgoAssistant({ workspaceRoot }) {
         setDraft('');
         setWorkspace('Public');
       }
-      accountId = nextId;
+    }
+    supabase.auth.getSession().then(({ data }) => {
+      if (active && !sawAuthEvent) updateAccount(data?.session);
+    }).catch(() => {});
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || !['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED', 'TOKEN_REFRESHED'].includes(event)) return;
+      sawAuthEvent = true;
+      updateAccount(session);
     });
     return () => { active = false; subscription.unsubscribe(); };
   }, []);
@@ -159,9 +184,88 @@ export default function IgoAssistant({ workspaceRoot }) {
 
   const suppressLauncherClick = useFloatingAssistant(workspaceRoot, launcherRef, visible && !open);
 
+  const canSeeHistory = workspace === 'Partner' && Boolean(accountId);
+  const threadFull = savedTurns >= 100;
+
+  function resetConversation() {
+    setChatId(null); setSavedTurns(0); setMessages(emptyMessages);
+    setPendingPackages([]); setDraft(''); setError(''); setHistoryNotice('');
+    setPartnerPricing(null); setDraftPartnerId(null); setLastCreated([]);
+  }
+
+  async function privateHistoryAction(work, failMessage) {
+    if (!supabase || !canSeeHistory || busy || saving || submitted.current || historyOperation.current) return;
+    const marker = Symbol();
+    const version = scopeVersion.current;
+    const owner = accountRef.current;
+    const valid = () => historyOperation.current === marker && scopeVersion.current === version &&
+      accountRef.current === owner && currentWorkspace() === 'Partner';
+    historyOperation.current = marker;
+    setHistoryBusy(true);
+    setHistoryError('');
+    try {
+      const partner = await getCurrentPartnerId();
+      if (!valid()) return;
+      await work({ owner, partner, valid });
+    } catch {
+      if (valid()) setHistoryError(failMessage);
+    } finally {
+      if (historyOperation.current === marker) {
+        historyOperation.current = null;
+        setHistoryBusy(false);
+      }
+    }
+  }
+
+  function showHistory(offset = 0) {
+    if (!offset) {
+      setHistoryView(true); setDeleteCandidate(null); setHistoryRows([]); setHistoryNext(null);
+    }
+    return privateHistoryAction(async ({ owner, partner, valid }) => {
+      const page = await listChatHistory(supabase, owner, partner, offset);
+      if (!valid()) return;
+      setHistoryRows(rows => offset ? [...new Map([...rows, ...page.chats].map(row => [row.id, row])).values()] : page.chats);
+      setHistoryNext(page.more ? page.next : null);
+    }, 'Could not load saved chats. Try again.');
+  }
+
+  function resumeChat(id) {
+    return privateHistoryAction(async ({ owner, partner, valid }) => {
+      const saved = await openChatHistory(supabase, owner, partner, id);
+      if (!valid()) return;
+      resetConversation();
+      const restored = restoredChatMessages(saved.messages);
+      setChatId(saved.id);
+      setSavedTurns(Math.floor(restored.length / 2));
+      setMessages(restored);
+      setHistoryView(false);
+      setDeleteCandidate(null);
+    }, 'Could not open this chat. It may have been deleted.');
+  }
+
+  function removeChat(id) {
+    return privateHistoryAction(async ({ owner, partner, valid }) => {
+      if (!await deleteChatHistory(supabase, owner, partner, id)) throw Error('Chat no longer available');
+      if (!valid()) return;
+      setHistoryRows(rows => rows.filter(row => row.id !== id));
+      if (chatId === id) resetConversation();
+      setDeleteCandidate(null);
+      const page = await listChatHistory(supabase, owner, partner);
+      if (!valid()) return;
+      setHistoryRows(page.chats);
+      setHistoryNext(page.more ? page.next : null);
+    }, 'Could not refresh your saved chats. Try History again.');
+  }
+
   async function sendMessage(text = draft) {
     const message = String(text || '').trim();
-    if (!message || busy || saving || submitted.current) return;
+    if (!message || busy || saving || submitted.current || historyOperation.current) return;
+    if (threadFull && currentWorkspace() === 'Partner') {
+      setHistoryView(false);
+      setError('This chat is full. Start a new chat to keep asking.');
+      return;
+    }
+    setHistoryView(false); setDeleteCandidate(null); setHistoryNotice('');
     submitted.current = true;
     setDraft('');
     setError('');
@@ -173,6 +277,7 @@ export default function IgoAssistant({ workspaceRoot }) {
     const activeWorkspace = syncWorkspace();
     const version = scopeVersion.current;
     const previous = sameScope ? messages.slice(-6) : [];
+    const previousChat = sameScope ? chatId : null;
     setMessages(current => [...current, { role: 'user', content: message }]);
     setBusy(true);
     try {
@@ -191,11 +296,28 @@ export default function IgoAssistant({ workspaceRoot }) {
       if (!response.ok) throw new Error(payload.error || 'Sorry, the assistant is unavailable.');
       const latestSession = supabase ? (await supabase.auth.getSession()).data.session : null;
       if (scopeVersion.current !== version || currentWorkspace() !== activeWorkspace || latestSession?.user?.id !== session?.user?.id) return;
+      const reply = payload.reply || 'How can I help?';
       setWorkspace(payload.workspace || 'Public');
-      setMessages(current => [...current, { role: 'assistant', content: payload.reply || 'How can I help?' }]);
+      setMessages(current => [...current, { role: 'assistant', content: reply }]);
+      if (activeWorkspace === 'Partner' && payload.workspace === 'Partner' && session?.user?.id && supabase) {
+        try {
+          const partner = payload.partnerId || await getCurrentPartnerId();
+          if (scopeVersion.current !== version || accountRef.current !== session.user.id || currentWorkspace() !== activeWorkspace) return;
+          const savedId = await appendChatTurn(supabase, session.user.id, partner, previousChat, message, reply);
+          if (scopeVersion.current !== version || accountRef.current !== session.user.id || currentWorkspace() !== activeWorkspace) return;
+          setChatId(savedId);
+          setSavedTurns(turns => previousChat ? turns + 1 : 1);
+        } catch {
+          if (scopeVersion.current === version && currentWorkspace() === activeWorkspace) {
+            setHistoryNotice('This reply couldn’t be saved to History.');
+          }
+        }
+      }
+      if (scopeVersion.current !== version || currentWorkspace() !== activeWorkspace) return;
       if (Array.isArray(payload.packages) && payload.packages.length) {
         if (!payload.partnerId || !payload.partnerPricing) throw new Error('Partner pricing could not be verified. Please try again.');
         const currentId = await getCurrentPartnerId();
+        if (scopeVersion.current !== version || currentWorkspace() !== activeWorkspace) return;
         if (currentId !== payload.partnerId) throw new Error('Your partner account changed. Please start a new draft.');
         setPartnerPricing(payload.partnerPricing);
         setDraftPartnerId(payload.partnerId);
@@ -223,7 +345,7 @@ export default function IgoAssistant({ workspaceRoot }) {
       setVisible(true);
       syncWorkspace();
       setOpen(true);
-      if (busy || saving || submitted.current) {
+      if (busy || saving || submitted.current || historyOperation.current) {
         setDraft(prompt);
         return;
       }
@@ -311,6 +433,32 @@ export default function IgoAssistant({ workspaceRoot }) {
             <span className="igo-ai-header-name"><strong>iGO AI Assistant</strong><small>{workspace} support · powered by AI</small></span>
             <button type="button" className="igo-ai-close" aria-label="Close assistant" onClick={() => setOpen(false)}>×</button>
           </header>
+          {canSeeHistory && (
+            <nav className="igo-ai-chat-nav" aria-label="Ask iGO views">
+              <button type="button" aria-pressed={!historyView} onClick={() => setHistoryView(false)} disabled={historyBusy}>Chat</button>
+              <button type="button" aria-pressed={historyView} onClick={() => void showHistory()} disabled={busy || saving || historyBusy}>History</button>
+              <button type="button" className="igo-ai-new-chat" onClick={() => { resetConversation(); setHistoryView(false); setDeleteCandidate(null); }} disabled={busy || saving || historyBusy}>+ New chat</button>
+            </nav>
+          )}
+          {canSeeHistory && historyView ? <div className="igo-ai-history igo-ai-saved-list" aria-label="Saved chats">
+            {historyError && <p role="alert" className="igo-ai-error">{historyError}</p>}
+            {historyBusy && <p role="status">Working…</p>}
+            {!historyBusy && !historyError && !historyRows.length && <p>No saved chats yet.</p>}
+            {historyRows.map(row => <div className="igo-ai-saved-row" key={row.id}>
+              {deleteCandidate === row.id ? <>
+                <p>Delete this chat? This can’t be undone.</p>
+                <button type="button" disabled={historyBusy} onClick={() => void removeChat(row.id)}>Delete permanently</button>
+                <button type="button" disabled={historyBusy} onClick={() => setDeleteCandidate(null)}>Cancel</button>
+              </> : <>
+                <button type="button" className="igo-ai-saved-open" disabled={historyBusy} onClick={() => void resumeChat(row.id)}>
+                  <strong>{row.title}</strong>
+                  <small>{new Date(row.updated_at).toLocaleDateString()}</small>
+                </button>
+                <button type="button" aria-label={'Delete chat: ' + row.title} disabled={historyBusy} onClick={() => setDeleteCandidate(row.id)}>Delete</button>
+              </>}
+            </div>)}
+            {historyNext !== null && <button type="button" disabled={historyBusy} onClick={() => void showHistory(historyNext)}>Load older chats</button>}
+          </div> : <>
           <div className="igo-ai-history" aria-live="polite">
             {messages.map((m, i) => (
               <div key={i} className={'igo-ai-bubble ' + (m.role === 'user' ? 'igo-ai-from-user' : 'igo-ai-from-bot')}>{m.content}</div>
@@ -360,11 +508,15 @@ export default function IgoAssistant({ workspaceRoot }) {
             {error && <p className="igo-ai-error" role="alert">{error}</p>}
             <div ref={bottomRef} />
           </div>
+          {canSeeHistory && <p className="igo-ai-storage-note">Chats in this workspace are saved privately to your account. Delete them from History.</p>}
+          {historyNotice && <p className="igo-ai-storage-note" role="status">{historyNotice}</p>}
+          {canSeeHistory && threadFull && <p className="igo-ai-storage-note">This chat is full. Start a new chat to keep asking.</p>}
           <form className="igo-ai-composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
-            <input aria-label="Message iGO assistant" placeholder="Ask iGO anything…" value={draft} maxLength={1200} onChange={event => setDraft(event.target.value)} disabled={busy || saving} />
-            <button type="submit" disabled={!draft.trim() || busy || saving} aria-label="Send message">➤</button>
+            <input aria-label="Message iGO assistant" placeholder="Ask iGO anything…" value={draft} maxLength={1200} onChange={event => setDraft(event.target.value)} disabled={busy || saving || (canSeeHistory && threadFull)} />
+            <button type="submit" disabled={!draft.trim() || busy || saving || (canSeeHistory && threadFull)} aria-label="Send message">➤</button>
           </form>
           <p className="igo-ai-footnote">AI can make mistakes. Verify package details and rates before confirming.</p>
+          </>}
         </section>
       )}
       <button ref={launcherRef} className={'igo-ai-launcher' + (workspaceRoot && !open ? ' igo-ai-launcher-draggable' : '')}

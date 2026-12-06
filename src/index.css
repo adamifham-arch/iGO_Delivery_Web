@@ -9613,7 +9613,8 @@ article.driver-rate-card input[type="number"] {
   color: var(--cod-tab-text) !important;
 }
 
-.partner-cod-swipe-panel { touch-action: pan-y pinch-zoom; }
+/* Tabbed partner pages also respond to swipes below the content and footer. */
+.app > .main:has(.partner-cod-tabs) { touch-action: pan-y pinch-zoom; }
 
 /* Keep summary totals compact above the full invoice and payment panels. */
 .stats-grid.partner-invoice-summary-grid { margin-top: 0; }

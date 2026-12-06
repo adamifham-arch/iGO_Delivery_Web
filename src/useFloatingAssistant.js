@@ -4,7 +4,13 @@ const positionKey = 'igo-ask-launcher-position-v1';
 const margin = 12;
 const gap = 6;
 const dragThreshold = 8;
-const controls = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [tabindex="0"]';
+// Focusable lists and tab panels are reading surfaces, not individual controls.
+const controls = [
+  'button', 'a[href]', 'input:not([type="hidden"])', 'select', 'textarea', 'summary',
+  '[contenteditable]:not([contenteditable="false"])',
+  ...['button', 'link', 'tab', 'checkbox', 'radio', 'switch', 'menuitem', 'slider', 'combobox', 'textbox']
+    .map(role => '[role="' + role + '"]'),
+].join(', ');
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const edges = ['right', 'left', 'bottom', 'top'];
 const isSide = edge => edge === 'left' || edge === 'right';
@@ -117,9 +123,11 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
       // edge is blocked, use the nearest clear edge until the page moves.
       const boxes = [];
       for (const el of main.querySelectorAll(controls)) {
+        if (el.matches(':disabled, [aria-disabled="true"]')) continue;
         const r = el.getBoundingClientRect();
         if (r.width && r.height && r.bottom > 0 && r.top < window.innerHeight
-          && r.right > 0 && r.left < document.documentElement.clientWidth) boxes.push(r);
+          && r.right > 0 && r.left < document.documentElement.clientWidth
+          && getComputedStyle(el).visibility === 'visible') boxes.push(r);
       }
       const clearPoint = (candidate, left, top) => {
         const vertical = isSide(candidate);
@@ -204,7 +212,7 @@ export function useFloatingAssistant(workspaceRoot, launcherRef, enabled) {
       pointercancel: onEnd, lostpointercapture: onEnd, keydown: onKey };
     Object.entries(listeners).forEach(([event, fn]) => launcher.addEventListener(event, fn));
     const changes = new MutationObserver(schedule);
-    changes.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+    changes.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'disabled', 'aria-disabled', 'contenteditable', 'role'] });
     const sizes = new ResizeObserver(schedule);
     sizes.observe(main);
     sizes.observe(launcher);

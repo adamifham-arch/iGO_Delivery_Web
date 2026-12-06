@@ -719,6 +719,7 @@ const DISPATCH_QUEUE_PAGE = 'Dispatch & delivery queue';
 
 function MainApp({ workspaceRootRef }) {
   const [partnerCodTab, setPartnerCodTab] = useState('summary');
+  const [partnerInvoiceTab, setPartnerInvoiceTab] = useState('summary');
   const [dispatchFilter, setDispatchFilter] = useState('All');
   const openDispatchQueue = (status = 'All') => {
     setDispatchFilter(status);
@@ -2005,6 +2006,18 @@ function MainApp({ workspaceRootRef }) {
       if (destination === 'Packages' && packageReference) setSearch(String(packageReference));
       if (destination === DISPATCH_QUEUE_PAGE) openDispatchQueue();
       else setPage(destination, ['cod-payout-requests', 'cod-settlement-requests'].includes(targetId) ? 'balance' : 'summary');
+      if (destination === 'Invoices & Payments' && targetWorkspace === 'Partner') {
+        if (/invoice available/.test(title) || ['partner-invoices-list', 'igo-invoice-list'].includes(targetId)) {
+          setPartnerInvoiceTab('invoices');
+          targetId = 'partner-invoices-list';
+        } else if (targetId === 'delivery-fee-estimates') {
+          setPartnerInvoiceTab('summary');
+          setShowEstimateList(true);
+        } else {
+          setPartnerInvoiceTab('payments');
+          targetId = 'partner-invoice-payment-options';
+        }
+      }
       if (targetId) setNotificationScrollRequest({ targetId, requestId: Date.now() + Math.random() });
     };
     void navigate();
@@ -2041,6 +2054,7 @@ function MainApp({ workspaceRootRef }) {
   function setPage(nextPage, codTab = 'summary') {
     if (nextPage === 'COD Collections') setPartnerCodTab(codTab === 'balance' ? 'balance' : 'summary');
     if (navigation.page === nextPage) return;
+    if (nextPage === 'Invoices & Payments') setPartnerInvoiceTab('summary');
     setShowMobileNav(false);
     setNotice('');
     pushInternalRoute({
@@ -2865,7 +2879,8 @@ function MainApp({ workspaceRootRef }) {
   const partnerHasCodAccess = partnerDeliveryPricing.codEnabled === true;
   const isPartnerCodPage = workspace === 'Partner' && page === 'COD Collections' && partnerHasCodAccess;
   const isFinanceOverviewPage = workspace === 'Finance' && page === 'Financial Overview' && databaseProfile?.role === 'admin';
-  const compactWorkspaceHeading = isFinanceOverviewPage || isPartnerCodPage || ['User Management', 'Packages'].includes(page);
+  const isPartnerInvoicesPage = workspace === 'Partner' && page === 'Invoices & Payments';
+  const compactWorkspaceHeading = isFinanceOverviewPage || isPartnerCodPage || isPartnerInvoicesPage || ['User Management', 'Packages'].includes(page);
 
   const staffRoles = new Set((databaseProfile?.staffAssignments || []).map((item) => item.role));
   const canAdministerFinance = isSuperadmin || databaseProfile?.financeAdmin === true;
@@ -3103,6 +3118,142 @@ function MainApp({ workspaceRootRef }) {
     );
   }
 
+  const invoiceOverviewContent = (
+    <>
+      <div className={isPartnerInvoicesPage ? 'stats-grid partner-invoice-summary-grid' : 'stats-grid'}>
+        {workspace !== 'Admin' && <Stat
+          label="Estimated delivery fees"
+          value={`MVR ${outstanding.toLocaleString()}`}
+          detail={`${estimatedPackages.length} package(s) not yet invoiced`}
+          scrollTarget="delivery-fee-estimates"
+          onClick={() => setShowEstimateList(true)}
+        />}
+        {workspace === 'Partner' && (
+          <Stat
+            label="Amount due"
+            value={formatPartnerAmount(partnerAmountDue)}
+            detail={`${delivered} delivered · invoice & payment options`}
+            scrollTarget={null}
+            onClick={() => setPartnerInvoiceTab(partnerAmountDue > 0 ? 'payments' : 'invoices')}
+          />
+        )}
+        {workspace === 'Partner' && (
+          <div className="stat-card" aria-label="Total spent">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <span className="stat-label">Total spent</span>
+              <select
+                aria-label="Total spent duration"
+                value={partnerSpendPeriod}
+                onChange={(event) => {
+                  const period = event.target.value;
+                  setPartnerSpendPeriod(period);
+                  if (!databaseProfile) setPartnerTotalSpent(getPartnerSpentFromStorage(period));
+                }}
+                style={{
+                  maxWidth: 106,
+                  padding: '4px 6px',
+                  border: '1px solid #dfe5e1',
+                  borderRadius: 6,
+                  background: '#fff',
+                  color: '#566157',
+                  fontSize: 11,
+                }}
+              >
+                <option value="all">All time</option>
+                <option value="week">Last 7 days</option>
+                <option value="month">This month</option>
+                <option value="last3">Last 3 months</option>
+                <option value="year">This year</option>
+              </select>
+            </div>
+            <strong>MVR {partnerTotalSpent.toLocaleString()}</strong>
+            <small>{databaseProfile ? 'Confirmed payments' : 'Confirmed payments · demo'}</small>
+          </div>
+        )}
+      </div>
+      {showEstimateList && (
+        <section
+          id="delivery-fee-estimates"
+          className="simple-list"
+          aria-label="Delivery fee estimates"
+          style={{ marginTop: 16 }}
+        >
+          <h2 style={{ fontSize: 18, marginBottom: 6 }}>
+            Delivery fee estimates
+          </h2>
+          <p style={{ fontSize: 12 }}>
+            Packages not yet invoiced · {estimatedPackages.length}{' '}
+            package(s)
+          </p>
+          {estimatedPackages.length ? (
+            Object.entries(
+              estimatedPackages.reduce((groups, p) => {
+                const partner =
+                  p.partnerName || p.partner || 'Style Hub';
+                (groups[partner] ||= []).push(p);
+                return groups;
+              }, {})
+            ).map(([partner, partnerPackages]) => (
+              <div
+                key={partner}
+                style={{
+                  borderTop: '1px solid #e7e9e5',
+                  paddingTop: 12,
+                  marginTop: 12,
+                }}
+              >
+                <h3 style={{ display: 'inline-block', margin: '0 0 8px', fontSize: 15 }}>{partner}</h3>
+                {partnerPackages.map((p) => (
+                  <article
+                    key={p.id}
+                    className="application-card"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 16,
+                      alignItems: 'center',
+                      padding: 14,
+                      marginBottom: 8,
+                      fontSize: 13,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ fontSize: 14 }}>
+                        {p.id} ·{' '}
+                        {p.customer || p.customer_name || 'Customer'}
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#65736c', overflowWrap: 'anywhere' }}>
+                        Partner ref · {p.trackingReference || 'Not recorded'}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#65736c', overflowWrap: 'anywhere' }}>
+                        Item · {p.item || p.item_description || 'Not recorded'}
+                      </div>
+                      <div style={{ fontSize: 12 }}>{p.status}</div>
+                    </div>
+                    <strong style={{ fontSize: 13 }}>
+                      MVR{' '}
+                      {Number(
+                        p.fee || p.delivery_fee || 0
+                      ).toLocaleString()}
+                    </strong>
+                  </article>
+                ))}
+              </div>
+            ))
+          ) : (
+            <p>No packages are currently awaiting an invoice.</p>
+          )}
+        </section>
+      )}
+    </>
+  );
   const workspaceNavigationActions = (
     <div className="workspace-page-actions">
       {navigation.history.length > 0 && (
@@ -4184,157 +4335,26 @@ function MainApp({ workspaceRootRef }) {
             </>
           )}
 
-          {page === 'Invoices & Payments' && ['Admin','Partner','Driver'].includes(workspace) && (
+          {isPartnerInvoicesPage && (
+            <SectionErrorBoundary>
+              <FinanceManagement packages={packages} workspace="Partner" liveMode={Boolean(databaseProfile)}
+                mode="invoices" showCod={partnerHasCodAccess}
+                partnerInvoiceTab={partnerInvoiceTab} onPartnerInvoiceTabChange={setPartnerInvoiceTab}
+                partnerInvoiceSummary={invoiceOverviewContent}
+                partnerInvoicePaymentExtra={databaseProfile && partnerHasCodAccess && (
+                  <button className="secondary-btn" type="button" onClick={() => setPage('COD Collections', 'balance')}>Use COD Balance</button>
+                )} />
+            </SectionErrorBoundary>
+          )}
+          {page === 'Invoices & Payments' && ['Admin','Driver'].includes(workspace) && (
             <>
-              <div className="stats-grid">
-                {workspace !== 'Admin' && <Stat
-                  label="Estimated delivery fees"
-                  value={`MVR ${outstanding.toLocaleString()}`}
-                  detail={`${estimatedPackages.length} package(s) not yet invoiced`}
-                  scrollTarget="delivery-fee-estimates"
-                  onClick={() => setShowEstimateList(true)}
-                />}
-                {workspace === 'Partner' && (
-                  <Stat
-                    label="Amount due"
-                    value={formatPartnerAmount(partnerAmountDue)}
-                    detail={`${delivered} delivered · invoice & payment options`}
-                    scrollTarget={
-                      partnerAmountDue > 0
-                        ? 'partner-invoice-payment-options'
-                        : 'partner-invoices-list'
-                    }
-                    onClick={() => {}}
-                  />
-                )}
-                {workspace === 'Partner' && (
-                  <div className="stat-card" aria-label="Total spent">
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <span className="stat-label">Total spent</span>
-                      <select
-                        aria-label="Total spent duration"
-                        value={partnerSpendPeriod}
-                        onChange={(event) => {
-                          const period = event.target.value;
-                          setPartnerSpendPeriod(period);
-                          setPartnerTotalSpent(
-                            getPartnerSpentFromStorage(period)
-                          );
-                        }}
-                        style={{
-                          maxWidth: 106,
-                          padding: '4px 6px',
-                          border: '1px solid #dfe5e1',
-                          borderRadius: 6,
-                          background: '#fff',
-                          color: '#566157',
-                          fontSize: 11,
-                        }}
-                      >
-                        <option value="all">All time</option>
-                        <option value="week">Last 7 days</option>
-                        <option value="month">This month</option>
-                        <option value="last3">Last 3 months</option>
-                        <option value="year">This year</option>
-                      </select>
-                    </div>
-                    <strong>MVR {partnerTotalSpent.toLocaleString()}</strong>
-                    <small>{databaseProfile ? 'Confirmed payments' : 'Confirmed payments · demo'}</small>
-                  </div>
-                )}
-              </div>
-              {showEstimateList && (
-                <section
-                  id="delivery-fee-estimates"
-                  className="simple-list"
-                  aria-label="Delivery fee estimates"
-                  style={{ marginTop: 16 }}
-                >
-                  <h2 style={{ fontSize: 18, marginBottom: 6 }}>
-                    Delivery fee estimates
-                  </h2>
-                  <p style={{ fontSize: 12 }}>
-                    Packages not yet invoiced · {estimatedPackages.length}{' '}
-                    package(s)
-                  </p>
-                  {estimatedPackages.length ? (
-                    Object.entries(
-                      estimatedPackages.reduce((groups, p) => {
-                        const partner =
-                          p.partnerName || p.partner || 'Style Hub';
-                        (groups[partner] ||= []).push(p);
-                        return groups;
-                      }, {})
-                    ).map(([partner, partnerPackages]) => (
-                      <div
-                        key={partner}
-                        style={{
-                          borderTop: '1px solid #e7e9e5',
-                          paddingTop: 12,
-                          marginTop: 12,
-                        }}
-                      >
-                        <h3 style={{ display: 'inline-block', margin: '0 0 8px', fontSize: 15 }}>{partner}</h3>
-                        {partnerPackages.map((p) => (
-                          <article
-                            key={p.id}
-                            className="application-card"
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              gap: 16,
-                              alignItems: 'center',
-                              padding: 14,
-                              marginBottom: 8,
-                              fontSize: 13,
-                            }}
-                          >
-                            <div style={{ minWidth: 0 }}>
-                              <strong style={{ fontSize: 14 }}>
-                                {p.id} ·{' '}
-                                {p.customer || p.customer_name || 'Customer'}
-                              </strong>
-                              <div style={{ fontSize: 12, color: '#65736c', overflowWrap: 'anywhere' }}>
-                                Partner ref · {p.trackingReference || 'Not recorded'}
-                              </div>
-                              <div style={{ fontSize: 12, color: '#65736c', overflowWrap: 'anywhere' }}>
-                                Item · {p.item || p.item_description || 'Not recorded'}
-                              </div>
-                              <div style={{ fontSize: 12 }}>{p.status}</div>
-                            </div>
-                            <strong style={{ fontSize: 13 }}>
-                              MVR{' '}
-                              {Number(
-                                p.fee || p.delivery_fee || 0
-                              ).toLocaleString()}
-                            </strong>
-                          </article>
-                        ))}
-                      </div>
-                    ))
-                  ) : (
-                    <p>No packages are currently awaiting an invoice.</p>
-                  )}
-                </section>
-              )}
+              {invoiceOverviewContent}
               <div className="simple-list">
                 <h2>Invoices and payments</h2>
                 <p>{databaseProfile ? 'Official invoices and payment status from your account.' : 'Official records appear after database setup.'}</p>
-                <SectionErrorBoundary><FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} mode="invoices" showCod={workspace !== 'Partner' || partnerHasCodAccess} /></SectionErrorBoundary>
+                <SectionErrorBoundary><FinanceManagement packages={packages} workspace={workspace} liveMode={Boolean(databaseProfile)} mode="invoices" showCod /></SectionErrorBoundary>
               </div>
               {databaseProfile && workspace === 'Admin' && <CodSettlementManagement workspace="Admin" />}
-              {databaseProfile && workspace === 'Partner' && partnerHasCodAccess && (
-                <button className="secondary-btn" type="button" onClick={() => setPage('COD Collections', 'balance')}>
-                  Use COD Balance
-                </button>
-              )}
             </>
           )}
 
@@ -4402,13 +4422,15 @@ const PARTNER_COD_TABS = [
   ['balance', 'Use COD Balance'],
 ];
 
-function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
+function PartnerWorkspaceTabs({ idPrefix, label, tabs, tab, onTabChange, renderPanel }) {
   const swipeStart = useRef(null);
+  const skipSwipeClick = useRef(false);
   const handleSwipeStart = event => {
     swipeStart.current = null;
+    skipSwipeClick.current = false;
     if (event.pointerType !== 'touch' || !event.isPrimary) return;
     if (!(event.target instanceof Element) ||
-      event.target.closest('a, button, input, select, textarea, label, summary, [contenteditable], [role="button"]')) return;
+      event.target.closest('a, button:not(.stat-action), input, select, textarea, label, summary, [contenteditable], [role="button"]')) return;
     // Leave screen-edge gestures and horizontally scrollable content alone.
     if (event.clientX < 18 || event.clientX > window.innerWidth - 18) return;
     for (let element = event.target; element && element !== event.currentTarget; element = element.parentElement) {
@@ -4423,28 +4445,29 @@ function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     if (Math.abs(dx) < 55 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
-    const index = PARTNER_COD_TABS.findIndex(([key]) => key === tab);
-    const destination = PARTNER_COD_TABS[index + (dx < 0 ? 1 : -1)];
+    if (event.target.closest?.('button.stat-action')) skipSwipeClick.current = true;
+    const index = tabs.findIndex(([key]) => key === tab);
+    const destination = tabs[index + (dx < 0 ? 1 : -1)];
     if (destination) onTabChange(destination[0]);
   };
-  const tabId = (key) => 'partner-cod-tab-' + key;
-  const panelId = (key) => 'partner-cod-panel-' + key;
+  const tabId = (key) => idPrefix + '-tab-' + key;
+  const panelId = (key) => idPrefix + '-panel-' + key;
   const handleKeyDown = (event, index) => {
-    const count = PARTNER_COD_TABS.length;
+    const count = tabs.length;
     const next = event.key === 'ArrowRight' ? (index + 1) % count
       : event.key === 'ArrowLeft' ? (index + count - 1) % count
       : event.key === 'Home' ? 0
       : event.key === 'End' ? count - 1 : null;
     if (next == null) return;
     event.preventDefault();
-    const [key] = PARTNER_COD_TABS[next];
+    const [key] = tabs[next];
     onTabChange(key);
     document.getElementById(tabId(key))?.focus();
   };
   return (
     <>
-      <div className="partner-cod-tabs" role="tablist" aria-label="COD Collections sections">
-        {PARTNER_COD_TABS.map(([key, label], index) => (
+      <div className="partner-cod-tabs" role="tablist" aria-label={label}>
+        {tabs.map(([key, label], index) => (
           <button key={key} type="button" role="tab" id={tabId(key)}
             aria-selected={tab === key} aria-controls={panelId(key)} tabIndex={tab === key ? 0 : -1}
             className="partner-cod-tab"
@@ -4453,19 +4476,32 @@ function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
           </button>
         ))}
       </div>
-      {PARTNER_COD_TABS.map(([key]) => (
+      {tabs.map(([key]) => (
         <div key={key} id={panelId(key)} role="tabpanel" className="partner-cod-swipe-panel"
           aria-labelledby={tabId(key)} hidden={tab !== key} tabIndex={0}
           onPointerDown={handleSwipeStart} onPointerUp={handleSwipeEnd}
-          onPointerCancel={() => { swipeStart.current = null; }}>
-          {key === 'balance' ? (canUseBalance
-            ? <CodSettlementManagement workspace="Partner" compactPartner />
-            : <p className="muted">Sign in to request a transfer or apply COD to an invoice.</p>)
-            : (tab === key && <CodCollectionsDashboard packages={packages} workspace="Partner" showIntro={false} view={key} onOpenBalance={key === 'summary' ? () => onTabChange('balance') : undefined} />)}
+          onPointerCancel={() => { swipeStart.current = null; }}
+          onClickCapture={event => {
+            if (!skipSwipeClick.current || event.detail === 0) return;
+            skipSwipeClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }}>
+          {renderPanel(key)}
         </div>
       ))}
     </>
   );
+}
+
+function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
+  return <PartnerWorkspaceTabs idPrefix="partner-cod" label="COD Collections sections"
+    tabs={PARTNER_COD_TABS} tab={tab} onTabChange={onTabChange}
+    renderPanel={key => key === 'balance'
+      ? (canUseBalance ? <CodSettlementManagement workspace="Partner" compactPartner />
+        : <p className="muted">Sign in to request a transfer or apply COD to an invoice.</p>)
+      : (tab === key && <CodCollectionsDashboard packages={packages} workspace="Partner" showIntro={false}
+        view={key} onOpenBalance={key === 'summary' ? () => onTabChange('balance') : undefined} />)} />;
 }
 
 function CodCollectionsDashboard({ packages = [], workspace = 'Admin', compact = false, onOpen, showIntro = true, view = 'all', onOpenBalance }) {
@@ -7798,7 +7834,12 @@ function ManualNotificationsManagement() {
   );
 }
 
-function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading, sectionOnly, invoiceFilter, staffUser, staffProfile }) {
+const PARTNER_INVOICE_TABS = [
+  ['summary', 'Summary'], ['invoices', 'Invoices'], ['payments', 'Payments'],
+];
+
+function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = false, mode = 'management', isSuperadmin = false, showCod = workspace === 'Admin', initialTab, focusHeading, sectionOnly, invoiceFilter, staffUser, staffProfile,
+  partnerInvoiceTab, onPartnerInvoiceTabChange, partnerInvoiceSummary, partnerInvoicePaymentExtra }) {
   const staffRoles = staffProfile?.staffAssignments || [];
   const canRequestStaffPayment = isSuperadmin || staffRoles.some((item) => ['department_requester', 'operations_manager'].includes(item.role));
   const canViewStaffPaymentStatus = isSuperadmin || /(^|\\s)nadhih($|\\s)/i.test(String(staffProfile?.full_name || '').trim());
@@ -8634,14 +8675,14 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
     const partnerCredit = liveMode
       ? Number(billing.partnerCredits?.[partnerInvoices[0]?.partnerId] || 0)
       : billing.payments.filter((payment) => payment.partner === 'Style Hub' && payment.status === 'confirmed').reduce((sum, payment) => sum + Number(payment.creditAmount || 0), 0);
-    return (
-      <section style={{ paddingBottom: 28 }} onTouchStart={startFinanceSwipe} onTouchEnd={finishFinanceSwipe} onTouchCancel={() => { financeSwipeStart.current = null; }}>
-        <p className="approval-kicker">PARTNER WORKSPACE · INVOICES</p>
-        {workspace === 'Admin' && <h2>Invoices &amp; collections</h2>}
-        <p>Rates are set at registration.</p>
+    const renderPartnerInvoicePanel = key => {
+      if (key === 'summary') return <>
+        {partnerInvoiceSummary}
         {!liveMode && <div className="notice">Demo only. Payments and slips aren't saved.</div>}
-
+      </>;
+      if (key === 'invoices') return <>
         <PartnerInvoiceLedger
+          anchorId="partner-invoices-list"
           invoices={partnerInvoices}
           payments={billing.payments}
           codInvoiceAllocations={billing.codInvoiceAllocations || []}
@@ -8652,7 +8693,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           liveMode={liveMode}
           showCod={showCod}
         />
-        <section id="partner-invoice-payment-options" style={panel}>
+        <section style={panel}>
           <h3>Invoices</h3>
           <p style={{ fontSize: 13, color: '#64748b', marginTop: 0 }}>Only delivered packages are invoiced.</p>
           {partnerInvoices.length ? (
@@ -8677,71 +8718,7 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, margin: '12px 0', padding: '12px 0', borderTop: '1px solid #dfe7e2', borderBottom: '1px solid #dfe7e2' }}>
             <strong>Total due across invoices</strong><strong>{money(totalOutstanding)}</strong>
           </div>
-
-          <div style={{ border: '1px solid #dfe7e2', borderRadius: 10, padding: 12, marginBottom: 14 }}>
-            <h4 style={{ margin: '0 0 8px', fontSize: 14 }}>Account Details</h4>
-            <div style={{ display: 'grid', gap: 6 }}>
-              {[['Account name', billing.transferAccountName], ['Account number', billing.transferAccountNumber]].map(([label, value]) => (
-                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><span style={{ color: '#64748b' }}>{label}: </span><strong>{value || 'Not set by admin'}</strong></span>
-                  <button type="button" style={{ ...buttonStyle, padding: '6px 9px' }} disabled={!value} onClick={() => navigator.clipboard?.writeText(value)}>Copy</button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {notice && !pendingPartnerPayments.length && <p role="status" className="notice" aria-live="polite">{notice}</p>}
-          {paymentError && <p role="alert" style={{ background: '#fee2e2', color: '#7f1d1d', border: '1px solid #fca5a5', borderRadius: 8, padding: 12, margin: '8px 0' }}>{paymentError}</p>}
-          {pendingPartnerPayments.length ? (
-            <div className="notice" role="status" aria-live="polite">
-              <strong>Payment submitted · Awaiting admin review</strong>
-              {pendingPartnerPayments.map((payment) => (
-                <p key={payment.id} style={{ marginBottom: 0 }}>
-                  {money(payment.amount)} for {payment.invoiceId || 'your outstanding invoices'}
-                  {payment.submittedAt ? ' · Submitted ' + new Date(payment.submittedAt).toLocaleString() : ''}.
-                  {' '}Your payment slip was received. You can submit another payment after this one is reviewed.
-                </p>
-              ))}
-            </div>
-          ) : totalOutstanding > 0 ? (
-            <form onSubmit={(event) => submitPayment(event, payableInvoices)} style={{ display: 'grid', gap: 10 }}>
-              <p style={{ fontSize: 13, margin: 0 }}>All outstanding invoices are included. Enter the total actually transferred; the admin will verify it against the payment slip.</p>
-              {partnerCredit > 0 && <p style={{ margin: 0 }}>Usable partner credit: <strong>{money(partnerCredit)}</strong>. Credit is applied automatically to new invoices.</p>}
-              <label>Amount transferred (MVR)<input required type="number" min="0.01" step="0.01" value={drafts['all-outstanding-invoices']?.amount ?? totalOutstanding} onChange={(event) => setDrafts((current) => ({ ...current, 'all-outstanding-invoices': { ...current['all-outstanding-invoices'], amount: event.target.value } }))} /></label>
-              <div className="payment-slip-field">
-                <label htmlFor="partner-payment-slip">Payment slip</label>
-                <input
-                  id="partner-payment-slip"
-                  className="payment-slip-input"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
-                  aria-describedby="partner-payment-slip-help"
-                  onChange={(event) => {
-                    setPaymentError('');
-                    setDrafts((current) => ({
-                      ...current,
-                      'all-outstanding-invoices': {
-                        ...current['all-outstanding-invoices'],
-                        slipName: event.target.files?.[0]?.name || '',
-                        file: event.target.files?.[0] || null,
-                      },
-                    }));
-                  }}
-                />
-                <label className="payment-slip-trigger" htmlFor="partner-payment-slip">
-                  {drafts['all-outstanding-invoices']?.slipName ? 'Change payment slip' : 'Choose payment slip'}
-                </label>
-                <span className="payment-slip-status" role="status" aria-live="polite">
-                  {drafts['all-outstanding-invoices']?.slipName
-                    ? 'Selected: ' + drafts['all-outstanding-invoices'].slipName
-                    : 'No file selected yet'}
-                </span>
-                <small id="partner-payment-slip-help">Choose a JPG, PNG, WebP, or PDF file · maximum 10 MB</small>
-              </div>
-              <button style={buttonStyle} type="submit">Submit payment for review</button>
-            </form>
-          ) : <p>There are no outstanding invoices to pay.{partnerCredit > 0 ? ' Your usable credit will apply automatically to new invoices.' : ''}</p>}
-
+        </section>
           {viewingInvoice && (
             <div
               role="dialog"
@@ -8884,9 +8861,78 @@ function FinanceManagement({ packages = [], workspace = 'Admin', liveMode = fals
               </article>
             </div>
           )}
-        </section>
-      </section>
-    );
+      </>;
+      return <section id="partner-invoice-payment-options" style={panel}>
+        <h3>Payments</h3>
+          <div style={{ border: '1px solid #dfe7e2', borderRadius: 10, padding: 12, marginBottom: 14 }}>
+            <h4 style={{ margin: '0 0 8px', fontSize: 14 }}>Account Details</h4>
+            <div style={{ display: 'grid', gap: 6 }}>
+              {[['Account name', billing.transferAccountName], ['Account number', billing.transferAccountNumber]].map(([label, value]) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><span style={{ color: '#64748b' }}>{label}: </span><strong>{value || 'Not set by admin'}</strong></span>
+                  <button type="button" style={{ ...buttonStyle, padding: '6px 9px' }} disabled={!value} onClick={() => navigator.clipboard?.writeText(value)}>Copy</button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {notice && !pendingPartnerPayments.length && <p role="status" className="notice" aria-live="polite">{notice}</p>}
+          {paymentError && <p role="alert" style={{ background: '#fee2e2', color: '#7f1d1d', border: '1px solid #fca5a5', borderRadius: 8, padding: 12, margin: '8px 0' }}>{paymentError}</p>}
+          {pendingPartnerPayments.length ? (
+            <div className="notice" role="status" aria-live="polite">
+              <strong>Payment submitted · Awaiting admin review</strong>
+              {pendingPartnerPayments.map((payment) => (
+                <p key={payment.id} style={{ marginBottom: 0 }}>
+                  {money(payment.amount)} for {payment.invoiceId || 'your outstanding invoices'}
+                  {payment.submittedAt ? ' · Submitted ' + new Date(payment.submittedAt).toLocaleString() : ''}.
+                  {' '}Your payment slip was received. You can submit another payment after this one is reviewed.
+                </p>
+              ))}
+            </div>
+          ) : totalOutstanding > 0 ? (
+            <form onSubmit={(event) => submitPayment(event, payableInvoices)} style={{ display: 'grid', gap: 10 }}>
+              <p style={{ fontSize: 13, margin: 0 }}>All outstanding invoices are included. Enter the total actually transferred; the admin will verify it against the payment slip.</p>
+              {partnerCredit > 0 && <p style={{ margin: 0 }}>Usable partner credit: <strong>{money(partnerCredit)}</strong>. Credit is applied automatically to new invoices.</p>}
+              <label>Amount transferred (MVR)<input required type="number" min="0.01" step="0.01" value={drafts['all-outstanding-invoices']?.amount ?? totalOutstanding} onChange={(event) => setDrafts((current) => ({ ...current, 'all-outstanding-invoices': { ...current['all-outstanding-invoices'], amount: event.target.value } }))} /></label>
+              <div className="payment-slip-field">
+                <label htmlFor="partner-payment-slip">Payment slip</label>
+                <input
+                  id="partner-payment-slip"
+                  className="payment-slip-input"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                  aria-describedby="partner-payment-slip-help"
+                  onChange={(event) => {
+                    setPaymentError('');
+                    setDrafts((current) => ({
+                      ...current,
+                      'all-outstanding-invoices': {
+                        ...current['all-outstanding-invoices'],
+                        slipName: event.target.files?.[0]?.name || '',
+                        file: event.target.files?.[0] || null,
+                      },
+                    }));
+                  }}
+                />
+                <label className="payment-slip-trigger" htmlFor="partner-payment-slip">
+                  {drafts['all-outstanding-invoices']?.slipName ? 'Change payment slip' : 'Choose payment slip'}
+                </label>
+                <span className="payment-slip-status" role="status" aria-live="polite">
+                  {drafts['all-outstanding-invoices']?.slipName
+                    ? 'Selected: ' + drafts['all-outstanding-invoices'].slipName
+                    : 'No file selected yet'}
+                </span>
+                <small id="partner-payment-slip-help">Choose a JPG, PNG, WebP, or PDF file · maximum 10 MB</small>
+              </div>
+              <button style={buttonStyle} type="submit">Submit payment for review</button>
+            </form>
+          ) : <p>There are no outstanding invoices to pay.{partnerCredit > 0 ? ' Your usable credit will apply automatically to new invoices.' : ''}</p>}
+        {partnerInvoicePaymentExtra}
+      </section>;
+    };
+    return <PartnerWorkspaceTabs idPrefix="partner-invoice" label="Invoices and payments sections"
+      tabs={PARTNER_INVOICE_TABS} tab={partnerInvoiceTab || 'summary'}
+      onTabChange={onPartnerInvoiceTabChange || (() => {})} renderPanel={renderPartnerInvoicePanel} />;
   }
   const pendingPayments = billing.payments.filter(
     (payment) => payment.status === 'pending_verification'

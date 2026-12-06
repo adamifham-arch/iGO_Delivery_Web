@@ -9614,3 +9614,9 @@ article.driver-rate-card input[type="number"] {
 }
 
 .partner-cod-swipe-panel { touch-action: pan-y pinch-zoom; }
+
+/* Keep summary totals compact above the full invoice and payment panels. */
+.stats-grid.partner-invoice-summary-grid { margin-top: 0; }
+@media (max-width: 600px) {
+  .partner-invoice-summary-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

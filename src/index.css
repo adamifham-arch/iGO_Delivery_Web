@@ -9612,3 +9612,5 @@ article.driver-rate-card input[type="number"] {
   background: transparent !important;
   color: var(--cod-tab-text) !important;
 }
+
+.partner-cod-swipe-panel { touch-action: pan-y pinch-zoom; }

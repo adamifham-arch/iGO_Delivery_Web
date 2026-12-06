@@ -4419,13 +4419,11 @@ function PartnerCodTabs({ packages, tab, onTabChange, canUseBalance }) {
   };
   return (
     <>
-      <div role="tablist" aria-label="COD Collections sections"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4, marginBottom: 12 }}>
+      <div className="partner-cod-tabs" role="tablist" aria-label="COD Collections sections">
         {PARTNER_COD_TABS.map(([key, label], index) => (
           <button key={key} type="button" role="tab" id={tabId(key)}
             aria-selected={tab === key} aria-controls={panelId(key)} tabIndex={tab === key ? 0 : -1}
-            className={tab === key ? 'primary-btn' : 'secondary-btn'}
-            style={{ minWidth: 0, minHeight: 44, whiteSpace: 'normal', padding: '5px 4px', fontSize: 'clamp(11px, 3vw, 14px)', lineHeight: 1.15 }}
+            className="partner-cod-tab"
             onKeyDown={(event) => handleKeyDown(event, index)} onClick={() => onTabChange(key)}>
             {label}
           </button>

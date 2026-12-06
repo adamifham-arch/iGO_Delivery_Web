@@ -4085,7 +4085,7 @@ function MainApp({ workspaceRootRef }) {
                 </select>
                 <span aria-live="polite">{filtered.length} package(s)</span>
               </div>
-              <PackageTable packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} onCancelPackage={canCancelPartnerPackages ? cancelPartnerPackage : undefined} />
+              <PackageTable key={JSON.stringify([workspace, linkedPartnerProfile?.id, statusFilter, workspace === 'Admin' ? partnerFilter : 'All', driverFilter, areaFilter, search.trim().toLowerCase()])} packages={filtered} partnerView={workspace === 'Partner'} showCod={workspace !== 'Partner' || partnerHasCodAccess} invoicedPackageIds={invoicedPackageIds} onEditPackage={(id, changes) => updatePackageRecord(id, changes)} partnerPricing={partnerDeliveryPricing} onCancelPackage={canCancelPartnerPackages ? cancelPartnerPackage : undefined} />
             </>
           )}
 
@@ -5658,7 +5658,7 @@ function PartnerPackageDetails({ packages, showCod = false, invoicedPackageIds =
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  useEffect(() => setPage(1), [packages]);
+  useEffect(() => setPage(previous => Math.min(previous, pageCount)), [pageCount]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
@@ -5830,7 +5830,7 @@ function PackageTable({ packages, partnerView = false, showCod = !partnerView, i
   const pageCount = Math.max(1, Math.ceil(packages.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visiblePackages = packages.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  useEffect(() => setPage(1), [packages]);
+  useEffect(() => setPage(previous => Math.min(previous, pageCount)), [pageCount]);
   if (partnerView) return <PartnerPackageDetails packages={packages} showCod={showCod} invoicedPackageIds={invoicedPackageIds} onEditPackage={onEditPackage} onCancelPackage={onCancelPackage} partnerPricing={partnerPricing} />;
   return (
     <div className="table-wrap">

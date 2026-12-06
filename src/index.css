@@ -9537,3 +9537,23 @@ article.driver-rate-card input[type="number"] {
 #workspace-page-heading:focus {
   outline: none;
 }
+
+/* Compact header for Financial Overview only. */
+.accounting-workspace.financial-overview-panel { gap: 10px; }
+.accounting-workspace .financial-overview-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.accounting-workspace .financial-overview-toolbar p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.accounting-workspace .financial-overview-toolbar > button {
+  min-height: 44px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.accounting-workspace.financial-overview-panel .finance-metrics { margin-top: 0; }

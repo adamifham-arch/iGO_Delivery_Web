@@ -31,9 +31,16 @@ export default function FinanceOverview({view='overview',isSuperadmin=false,onNa
  }
  const totals=(invoices,credits)=>({billed:invoices.reduce((s,i)=>s+cents(i.subtotal),0),paid:invoices.reduce((s,i)=>s+cents(i.paid_amount),0),due:invoices.reduce((s,i)=>s+Math.max(0,cents(i.subtotal)-cents(i.paid_amount)),0),credit:credits.reduce((s,i)=>s+cents(i.amount),0)});
  const t=data&&totals(data.invoices,data.credits);
- return <section className="accounting-workspace" aria-label="Finance records">
-  <header><h2>{view==='credits'?'Customer credits':view==='customers'?'Customer accounts':'Financial overview'}</h2><p>Operational records · MVR · not a reconciled general ledger.</p></header>
-  <button type="button" onClick={refresh} disabled={loading||busy}>Refresh records</button>
+ return <section className={view === 'overview' ? 'accounting-workspace financial-overview-panel' : 'accounting-workspace'} aria-label="Finance records">
+  {view === 'overview' ? (
+    <div className="financial-overview-toolbar">
+      <p>Operational records in MVR. Not a reconciled general ledger.</p>
+      <button type="button" onClick={refresh} disabled={loading||busy}>Refresh records</button>
+    </div>
+  ) : <>
+    <header><h2>{view==='credits'?'Customer credits':'Customer accounts'}</h2><p>Operational records · MVR · not a reconciled general ledger.</p></header>
+    <button type="button" onClick={refresh} disabled={loading||busy}>Refresh records</button>
+  </>}
   {error&&<p role="alert" className="notice">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {loading?<p>Loading finance records…</p>:data&&<>
    {view==='overview'?<>

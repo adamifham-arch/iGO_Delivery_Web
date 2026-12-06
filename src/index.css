@@ -9532,3 +9532,8 @@ article.driver-rate-card input[type="number"] {
   .workspace-page-actions,
   .app > .workspace-go-to-top { display: none !important; }
 }
+
+/* This heading receives programmatic focus on navigation, not a Tab stop. */
+#workspace-page-heading:focus {
+  outline: none;
+}

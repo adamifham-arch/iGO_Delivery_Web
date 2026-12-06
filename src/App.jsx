@@ -960,10 +960,18 @@ function MainApp({ workspaceRootRef }) {
     () => packagesForWorkspace(packageRows, workspace, databaseProfile?.role, linkedPartnerProfile?.id),
     [packageRows, workspace, databaseProfile?.role, linkedPartnerProfile?.id],
   );
-  const [partnerAmountDue, setPartnerAmountDue] = useState(
-    getPartnerDueFromStorage
-  );
-  const [partnerPendingPaymentCount, setPartnerPendingPaymentCount] = useState(0);
+  const [demoPartnerAmountDue, setDemoPartnerAmountDue] = useState(getPartnerDueFromStorage);
+  const [partnerInvoiceSnapshot, setPartnerInvoiceSnapshot] = useState(null);
+  const partnerInvoiceSummary = !supabaseConfigured
+    ? { amountDue: demoPartnerAmountDue, pendingCount: 0, pendingAmount: 0 }
+    : partnerInvoiceSnapshot?.accountId === databaseUser?.id &&
+      (databaseProfile?.role === 'partner' ||
+        (linkedPartnerProfile?.id && partnerInvoiceSnapshot?.partnerId === linkedPartnerProfile.id))
+      ? partnerInvoiceSnapshot : null;
+  const partnerAmountDue = partnerInvoiceSummary?.amountDue ?? null;
+  const formatPartnerAmount = amount => amount === null ? '—' : 'MVR ' + amount.toLocaleString('en-MV', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
   const [partnerSpendPeriod, setPartnerSpendPeriod] = useState('all');
   const [partnerTotalSpent, setPartnerTotalSpent] = useState(() =>
     getPartnerSpentFromStorage('all')
@@ -1000,7 +1008,7 @@ function MainApp({ workspaceRootRef }) {
             )
           ),
         ]);
-        setPartnerAmountDue(getPartnerDueFromStorage());
+        setDemoPartnerAmountDue(getPartnerDueFromStorage());
         setPartnerTotalSpent(getPartnerSpentFromStorage(partnerSpendPeriod));
       } catch {
         setInvoicedPackageIds([]);
@@ -1261,7 +1269,13 @@ function MainApp({ workspaceRootRef }) {
         const canOperatePackages = (profile.staffAssignments || []).some((item) => ['operations_manager', 'operations_staff'].includes(item.role));
         const rows = isStaff ? (canOperatePackages ? await loadPackages() : []) : await loadPackages();
         let finance = null;
-        if (profile.role === 'admin' || profile.role === 'partner') { try { const partnerId = profile.role === 'partner' ? await getCurrentPartnerIdOptional() : undefined; const financeWorkspace = profile.role === 'partner' ? 'Partner' : 'Admin'; finance = await loadFinanceRecords({ workspace: financeWorkspace, partnerId: partnerId || undefined }); } catch {} }
+        let financePartnerId = null;
+        if (profile.role === 'admin' || profile.role === 'partner') {
+          try {
+            financePartnerId = profile.role === 'partner' ? await getCurrentPartnerIdOptional() : null;
+            finance = await loadFinanceRecords({ workspace: profile.role === 'partner' ? 'Partner' : 'Admin', partnerId: financePartnerId || undefined });
+          } catch {}
+        }
         if (!active) return;
         const roleWorkspace = { admin: 'Admin', partner: 'Partner', driver: 'Driver', staff: 'Staff' }[profile.role];
         if (!roleWorkspace) throw new Error('This account has no supported iGO role.');
@@ -1305,7 +1319,7 @@ function MainApp({ workspaceRootRef }) {
         workspaceRef.current = nextWorkspace;
         setWorkspace(nextWorkspace);
         setPackages(rows);
-        if (finance) applyDatabaseFinanceSnapshot(finance);
+        if (finance) applyDatabaseFinanceSnapshot(finance, user.id, financePartnerId);
         if (!keepSelectedWorkspace && !restoreSavedRoute) setNavigation({ page: nextWorkspace === 'Admin' ? 'Admin Operations' : nextWorkspace === 'Driver' ? 'Driver Overview' : nextWorkspace === 'Staff' ? getStaffLandingPage(profile) : 'Overview', history: [] });
         setDatabaseError('');
       } catch (error) {
@@ -1447,7 +1461,13 @@ function MainApp({ workspaceRootRef }) {
         const canOperatePackages = (profile.staffAssignments || []).some((item) => ['operations_manager', 'operations_staff'].includes(item.role));
         const rows = isStaff ? (canOperatePackages ? await loadPackages() : []) : await loadPackages();
         let finance = null;
-        if (profile.role === 'admin' || profile.role === 'partner') { try { const partnerId = profile.role === 'partner' ? await getCurrentPartnerIdOptional() : undefined; const financeWorkspace = profile.role === 'partner' ? 'Partner' : 'Admin'; finance = await loadFinanceRecords({ workspace: financeWorkspace, partnerId: partnerId || undefined }); } catch {} }
+        let financePartnerId = null;
+        if (profile.role === 'admin' || profile.role === 'partner') {
+          try {
+            financePartnerId = profile.role === 'partner' ? await getCurrentPartnerIdOptional() : null;
+            finance = await loadFinanceRecords({ workspace: profile.role === 'partner' ? 'Partner' : 'Admin', partnerId: financePartnerId || undefined });
+          } catch {}
+        }
         const roleWorkspace = { admin: 'Admin', partner: 'Partner', driver: 'Driver', staff: 'Staff' }[profile.role];
         if (!roleWorkspace) throw new Error('This account has no supported iGO role.');
         setDatabaseUser(data.user);
@@ -1457,7 +1477,7 @@ function MainApp({ workspaceRootRef }) {
         if (profile.role === 'admin' && additionalProfiles.isSuperadmin) setPartnerLogo(additionalProfiles.partner?.logo_data_url || '');
         setLinkedDriverProfile(additionalProfiles.driver);
         setPackages(rows);
-        if (finance) applyDatabaseFinanceSnapshot(finance);
+        if (finance) applyDatabaseFinanceSnapshot(finance, data.user.id, financePartnerId);
         setWorkspace(roleWorkspace);
         setNavigation({ page: roleWorkspace === 'Admin' ? 'Admin Operations' : roleWorkspace === 'Driver' ? 'Driver Overview' : roleWorkspace === 'Staff' ? getStaffLandingPage(profile) : 'Overview', history: [] });
       } catch (loadError) {
@@ -1519,7 +1539,7 @@ function MainApp({ workspaceRootRef }) {
           setLinkedPartnerProfile(partner);
           setPartnerDeliveryPricing(await loadPartnerDeliveryPricing(partnerId));
           setPackages(await loadPackages({ partnerId }));
-          applyDatabaseFinanceSnapshot(await loadFinanceRecords({ workspace: 'Partner', partnerId }));
+          applyDatabaseFinanceSnapshot(await loadFinanceRecords({ workspace: 'Partner', partnerId }), databaseUser?.id, partnerId);
         }
       } catch (error) { setNotice(error.message || 'Could not open the partner workspace.'); }
       return;
@@ -1556,7 +1576,7 @@ function MainApp({ workspaceRootRef }) {
       if (error) throw error;
       setLinkedPartnerProfile(partner);
       setPackages(await loadPackages({ partnerId }));
-      applyDatabaseFinanceSnapshot(await loadFinanceRecords({ workspace: 'Partner', partnerId }));
+      applyDatabaseFinanceSnapshot(await loadFinanceRecords({ workspace: 'Partner', partnerId }), databaseUser?.id, partnerId);
       setPartnerSetupOpen(false);
       setNotice('Partner workspace is ready.');
     } catch (error) { setNotice(error.message || 'Could not save partner details.'); }
@@ -1706,11 +1726,22 @@ function MainApp({ workspaceRootRef }) {
     setAuthMode('landing');
   };
 
-  const applyDatabaseFinanceSnapshot = (records) => {
+  const applyDatabaseFinanceSnapshot = (records, accountId = null, partnerId = null) => {
     const packageIds = records.invoices.flatMap((invoice) => invoice.lines.map((line) => String(line.packageId)));
     setInvoicedPackageIds([...new Set(packageIds)]);
-    setPartnerAmountDue(records.invoices.reduce((sum, invoice) => sum + Math.max(0, Number(invoice.amount || 0) - Number(invoice.paidAmount || 0)), 0));
-    setPartnerPendingPaymentCount((records.payments || []).filter((payment) => payment.status === 'pending_verification').length);
+    // Never use the Admin-wide snapshot for a partner's balance.
+    if (accountId && partnerId) {
+      const cents = value => Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) : 0;
+      const invoiceCents = records.invoices
+        .filter(invoice => invoice.partnerId === partnerId && String(invoice.status || '').toLowerCase() !== 'void')
+        .reduce((sum, invoice) => sum + Math.max(0, cents(invoice.amount) - cents(invoice.paidAmount)), 0);
+      const pending = (records.payments || [])
+        .filter(payment => payment.partnerId === partnerId && payment.status === 'pending_verification');
+      setPartnerInvoiceSnapshot({
+        accountId, partnerId, amountDue: invoiceCents / 100, pendingCount: pending.length,
+        pendingAmount: pending.reduce((sum, payment) => sum + cents(payment.amount), 0) / 100,
+      });
+    }
     const now = new Date();
     const start = new Date(now);
     if (partnerSpendPeriod === 'week') start.setDate(start.getDate() - 7);
@@ -1747,7 +1778,7 @@ function MainApp({ workspaceRootRef }) {
         try {
           if (workspace === 'Admin' || workspace === 'Partner' || (workspace === 'Finance' && databaseProfile?.role === 'admin')) { const finance = await loadFinanceRecords({ workspace: workspace === 'Finance' ? 'Admin' : workspace, partnerId: partnerId || undefined });
           if (active) {
-            applyDatabaseFinanceSnapshot(finance);
+            applyDatabaseFinanceSnapshot(finance, databaseUser.id, workspace === 'Partner' ? partnerId : null);
             window.dispatchEvent(new Event('igo-live-data-refreshed'));
           }
         } } catch {}
@@ -3593,12 +3624,15 @@ function MainApp({ workspaceRootRef }) {
                 />
                 <Stat
                   label="Invoices & payments"
-                  value={partnerPendingPaymentCount > 0
-                    ? partnerPendingPaymentCount + ' pending payment' + (partnerPendingPaymentCount === 1 ? '' : 's')
-                    : 'View invoices'}
-                  detail={partnerPendingPaymentCount > 0
-                    ? 'Awaiting admin review'
-                    : 'No payments awaiting review'}
+                  value={formatPartnerAmount(partnerAmountDue)}
+                  detail={<>
+                    <span>Amount due</span><br />
+                    {partnerInvoiceSummary
+                      ? (partnerInvoiceSummary.pendingCount
+                        ? `${partnerInvoiceSummary.pendingCount} payment${partnerInvoiceSummary.pendingCount === 1 ? '' : 's'} awaiting review · ${formatPartnerAmount(partnerInvoiceSummary.pendingAmount)}`
+                        : 'No payments awaiting review')
+                      : 'Payments awaiting review: —'}
+                  </>}
                   onClick={() => {
                     setPage('Invoices & Payments');
                     setShowForm(false);
@@ -4163,7 +4197,7 @@ function MainApp({ workspaceRootRef }) {
                 {workspace === 'Partner' && (
                   <Stat
                     label="Amount due"
-                    value={`MVR ${partnerAmountDue.toLocaleString()}`}
+                    value={formatPartnerAmount(partnerAmountDue)}
                     detail={`${delivered} delivered · invoice & payment options`}
                     scrollTarget={
                       partnerAmountDue > 0
